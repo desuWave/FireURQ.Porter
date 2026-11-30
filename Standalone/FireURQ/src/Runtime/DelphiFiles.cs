@@ -38,6 +38,26 @@ internal static class DelphiFiles
     public static string IncludeTrailingPathDelimiter(string? path) =>
         path?.EndsWith('\\') == true ? path : path + "\\";
 
+    public static bool ForceDirectories(AnsiString path) => ForceDirectories(path.ToSystemText());
+
+    public static bool ForceDirectories(string path)
+    {
+        if (string.IsNullOrEmpty(path))
+            throw new IOException("Empty directory path.");
+        try { Directory.CreateDirectory(path); return true; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    public static bool SetCurrentDir(string path)
+    {
+        if (string.IsNullOrEmpty(path))
+            return false;
+        try { Directory.SetCurrentDirectory(path); return true; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
     public static bool FileExists(string? path) => File.Exists(path);
     public static bool FileExists(AnsiString path) => FileExists(path.ToSystemText());
     public static bool DeleteFile(AnsiString path) => DeleteFile(path.ToSystemText());

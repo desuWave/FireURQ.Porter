@@ -71,6 +71,8 @@ internal static class DelphiText
     public static AnsiString Copy(AnsiString value, int index, int count) =>
         value.Copy(index, count);
 
+    public static int Pos(char needle, string? value) => (value?.IndexOf(needle) ?? -1) + 1;
+
     public static int Pos(string? needle, string? value) =>
         string.IsNullOrEmpty(needle) || string.IsNullOrEmpty(value)
             ? 0

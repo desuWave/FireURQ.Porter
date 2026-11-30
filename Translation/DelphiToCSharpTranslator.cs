@@ -1020,6 +1020,15 @@ public sealed class DelphiToCSharpTranslator
             "}");
     }
 
+    private bool IsRuntimeIdentifier(string name, int arity) =>
+        _resolver is not null && _unitName is not null &&
+        _currentTypeContext?.ResolveIdentifier(name) is null &&
+        _currentTypeContext?.ResolveLocalFunction(name, arity, valueOnly: false).Found != true &&
+        (_currentTypeContext?.OwnerClass is not { } owner ||
+            _resolver.FindMember(owner, name, _unitName, arity) is null &&
+            _resolver.FindMember(owner, name, _unitName, null) is null) &&
+        !_resolver.HasVisibleValueDeclaration(name, _unitName);
+
     private string TranslateIdentifier(
         string text)
     {
@@ -1502,6 +1511,11 @@ public sealed class DelphiToCSharpTranslator
         if (expression is null)
             return string.Empty;
 
+        if (expression.Kind == ExpressionParser.ExpressionKind.Identifier &&
+            expression.Text.Equals("Random", StringComparison.OrdinalIgnoreCase) &&
+            IsRuntimeIdentifier(expression.Text, 0))
+            return "global::FireURQ.Runtime.DelphiMath.Random()";
+
         if (TryGetStandardListFactoryTarget(expression, out string factoryTarget))
             return factoryTarget + "()";
 
@@ -1720,6 +1734,10 @@ public sealed class DelphiToCSharpTranslator
             return invocation;
 
         string translated = TranslateExpression(value);
+        if (mappedExpected == "int" && value.Kind == ExpressionParser.ExpressionKind.Literal &&
+            int.TryParse(translated, System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out _))
+            return translated;
         if (mappedExpected == "float" &&
             value.Kind == ExpressionParser.ExpressionKind.Literal &&
             (translated.Contains('.') || translated.Contains('e', StringComparison.OrdinalIgnoreCase)) &&
@@ -2118,6 +2136,9 @@ public sealed class DelphiToCSharpTranslator
         {
             if (expression.Text.Equals("Self", StringComparison.OrdinalIgnoreCase))
                 return _currentTypeContext.OwnerClass;
+            if (expression.Text.Equals("DecimalSeparator", StringComparison.OrdinalIgnoreCase) &&
+                IsRuntimeIdentifier(expression.Text, 0))
+                return "Char";
             return _currentTypeContext.ResolveIdentifier(expression.Text);
         }
 
@@ -3699,6 +3720,15 @@ private string TranslateCall(
                 ResolveUnaryMemberType(variable.Children[0])?.ResolvedName).EndsWith("]", StringComparison.Ordinal);
         if (arraySlot || variable.Kind is ExpressionParser.ExpressionKind.Identifier or ExpressionParser.ExpressionKind.MemberAccess)
             return $"global::FireURQ.Runtime.TObject.FreeAndNil(ref {TranslateExpression(variable)})";
+    }
+
+    if (targetExpression.Kind == ExpressionParser.ExpressionKind.Identifier &&
+        targetExpression.Text.Equals("DecodeDateTime", StringComparison.OrdinalIgnoreCase) &&
+        expression.Children.Count == 9 && IsRuntimeIdentifier(targetExpression.Text, 8))
+    {
+        string date = TranslateValueOperand(expression.Children[1], out _);
+        string outputs = string.Join(", ", expression.Children.Skip(2).Select(item => "out " + TranslateExpression(item)));
+        return $"global::FireURQ.Runtime.DelphiMath.DecodeDateTime({date}, {outputs})";
     }
 
     if (TryTranslateStreamCall(expression, targetExpression, out string streamCall))

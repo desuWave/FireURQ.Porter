@@ -89,6 +89,12 @@ namespace FireURQ.Runtime
             Write(buffer, count);
         }
 
+        // The Delphi caller can supply a Cardinal resource size to a Longint count.
+        public int Read(global::System.IntPtr buffer, uint count) => Read(buffer, checked((int)count));
+        public void ReadBuffer(global::System.IntPtr buffer, uint count) => ReadBuffer(buffer, checked((int)count));
+        public int Write(global::System.IntPtr buffer, uint count) => Write(buffer, checked((int)count));
+        public void WriteBuffer(global::System.IntPtr buffer, uint count) => WriteBuffer(buffer, checked((int)count));
+
         public unsafe int Read(global::System.IntPtr buffer, int count)
         {
             return Native.Read(new global::System.Span<byte>(

@@ -193,6 +193,14 @@ internal static class DelphiSystem
             .CopyTo(destinationBytes);
     }
 
+    public static IntPtr AllocMem(int size)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(size);
+        var pointer = GetMemory(size);
+        FillNative(pointer, size, 0);
+        return pointer;
+    }
+
     public static IntPtr GetMemory(int size) =>
         System.Runtime.InteropServices.Marshal.AllocHGlobal(size);
 
