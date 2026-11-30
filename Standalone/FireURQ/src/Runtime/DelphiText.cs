@@ -4,6 +4,16 @@ namespace FireURQ.Runtime;
 
 internal static class DelphiText
 {
+    public static int AnsiCompareText(string? left, string? right) =>
+        string.Compare(left ?? string.Empty, right ?? string.Empty,
+            StringComparison.CurrentCultureIgnoreCase);
+
+    public static string AnsiReplaceStr(string? value, char oldValue, string replacement) =>
+        (value ?? string.Empty).Replace(oldValue.ToString(), replacement, StringComparison.Ordinal);
+
+    public static string StringOfChar(string character, int count) =>
+        new string(char.Parse(character), Math.Max(0, count));
+
     public static unsafe string FromAnsiCharArray(byte[] buffer)
     {
         int end = Array.IndexOf(buffer, (byte)0);

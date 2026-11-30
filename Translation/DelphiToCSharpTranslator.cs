@@ -1626,7 +1626,7 @@ public sealed class DelphiToCSharpTranslator
             value.Children.Count == 1 && value.Text is "+" or "-")
             return IsOrdinalArithmetic(value.Children[0]);
         if (value.Kind == ExpressionParser.ExpressionKind.Binary && value.Children.Count == 2 &&
-            value.Text.ToLowerInvariant() is "+" or "-" or "*" or "div" or "mod" or "shl" or "shr")
+            value.Text.ToLowerInvariant() is "+" or "-" or "*" or "div" or "mod" or "shl" or "shr" or "and" or "or" or "xor")
             return IsOrdinalArithmetic(value.Children[0]) && IsOrdinalArithmetic(value.Children[1]);
 
         string? type = ResolveExpressionType(value) ?? ResolveUnaryMemberType(value)?.ResolvedName;
@@ -1634,7 +1634,7 @@ public sealed class DelphiToCSharpTranslator
             return MapType(type) is "sbyte" or "byte" or "short" or "ushort" or "int" or "uint" or "long";
         return value.Kind == ExpressionParser.ExpressionKind.Call && value.Children.Count == 2 &&
             value.Children[0] is { Kind: ExpressionParser.ExpressionKind.Identifier } op &&
-            op.Text.ToUpperInvariant() is "ROUND" or "TRUNC" &&
+            op.Text.ToUpperInvariant() is "ROUND" or "TRUNC" or "ORD" &&
             _resolver is not null && _unitName is not null &&
             ResolveExpressionType(op) is null && ResolveUnaryMemberType(op) is null &&
             _currentTypeContext?.ResolveLocalFunction(op.Text, 1, valueOnly: false).Found != true &&

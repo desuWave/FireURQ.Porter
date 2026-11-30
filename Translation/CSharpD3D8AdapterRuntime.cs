@@ -359,6 +359,9 @@ public static class D3D8
     private delegate int TextureStageStateCall(
         IntPtr self, uint stage, int state, uint value);
 
+    public const int D3DRS_ZWRITEENABLE = 14;
+    public const uint D3DUSAGE_RENDERTARGET = 1;
+    public const uint D3DTA_DIFFUSE = 0, D3DTA_TEXTURE = 2;
     public const int D3DRS_ZENABLE = 7;
     public const uint D3DZB_FALSE = 0;
     public const uint D3DZB_TRUE = 1;

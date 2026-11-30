@@ -146,6 +146,7 @@ namespace FireURQ.Runtime
         public const ushort varNull = 1;
         public const ushort varInteger = 3;
         public const ushort varDouble = 5;
+        public const ushort varOleStr = 8;
         public const ushort varBoolean = 11;
         public const ushort varString = 256;
 

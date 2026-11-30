@@ -37,6 +37,40 @@ internal struct TWndClass
 internal static class DelphiWindows
 {
     public const uint CS_VREDRAW = 1, CS_HREDRAW = 2, CS_DBLCLKS = 8, CS_OWNDC = 0x20;
+    public const int SND_SYNC = 0, SND_NODEFAULT = 2, SND_MEMORY = 4;
+    public const int MB_OK = 0, MB_ICONERROR = 0x10;
+    public const int CSIDL_APPDATA = 0x1a, CSIDL_FONTS = 0x14, SHGFP_TYPE_CURRENT = 0;
+    public const uint OFN_OVERWRITEPROMPT = 2, OFN_FILEMUSTEXIST = 0x1000,
+        OFN_LONGNAMES = 0x200000, OFN_ENABLESIZING = 0x800000;
+    public const uint PM_REMOVE = 1;
+
+    [DllImport("kernel32.dll", EntryPoint = "LoadLibraryW", ExactSpelling = true, SetLastError = true)]
+    public static extern IntPtr LoadLibrary(IntPtr fileName);
+
+    [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool FreeLibrary(IntPtr module);
+
+    public static bool SUCCEEDED(int result) => result >= 0;
+    public static uint GetTickCount => unchecked((uint)Environment.TickCount);
+
+    [DllImport("winmm.dll", ExactSpelling = true)]
+    public static extern uint timeBeginPeriod(uint period);
+
+    [DllImport("winmm.dll", ExactSpelling = true)]
+    public static extern uint timeEndPeriod(uint period);
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    public static extern int SetErrorMode(int mode);
+
+    [DllImport("user32.dll", EntryPoint = "IsCharAlphaW", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool IsCharAlpha(ushort character);
+
+    [DllImport("user32.dll", EntryPoint = "IsCharAlphaNumericW", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool IsCharAlphaNumeric(ushort character);
+
     public const int BLACK_BRUSH = 4;
 
     // Windows retains the callback after RegisterClassW returns.

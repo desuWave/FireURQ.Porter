@@ -30,6 +30,7 @@ internal static class DelphiSystem
     }
 
     public static int Ord(char value) => value;
+    public static int Ord(string value) => char.Parse(value);
     public static int Ord(bool value) => value ? 1 : 0;
     public static int Ord<T>(T value) where T : struct, Enum =>
         Convert.ToInt32(value, System.Globalization.CultureInfo.InvariantCulture);
@@ -194,6 +195,8 @@ internal static class DelphiSystem
 
     public static IntPtr GetMemory(int size) =>
         System.Runtime.InteropServices.Marshal.AllocHGlobal(size);
+
+    public static void FreeMemory(IntPtr pointer) => FreeMem(pointer);
 
     public static void FreeMem(IntPtr pointer, int size = 0)
     {
