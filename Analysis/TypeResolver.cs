@@ -487,7 +487,8 @@ public sealed class TypeResolver
             ? (method.Member.Name, Resolve(method.Member.Type, method.UnitName)) : null;
 
     internal (SemanticMember Member, string UnitName)? FindMember(
-        string receiver, string memberName, string? unitName, int? argumentCount, bool constructor = false)
+        string receiver, string memberName, string? unitName, int? argumentCount, bool constructor = false,
+        Func<SemanticMember, bool>? acceptsArguments = null)
     {
         string? context = unitName;
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -515,7 +516,8 @@ public sealed class TypeResolver
                          AcceptsArity(member.Parameters, argumentCount.Value)) &&
                         (argumentCount.HasValue
                             ? member.Kind == SemanticMemberKind.Method &&
-                              member.IsConstructor == constructor && !member.IsDestructor
+                              member.IsConstructor == constructor && !member.IsDestructor &&
+                              (acceptsArguments is null || acceptsArguments(member))
                             : member.Kind is SemanticMemberKind.Field or SemanticMemberKind.Property)).ToArray();
                     return candidates.Length == 1
                         ? (candidates[0], owner)

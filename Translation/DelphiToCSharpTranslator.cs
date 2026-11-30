@@ -1412,7 +1412,8 @@ public sealed class DelphiToCSharpTranslator
     }
 
     private bool TryGetConstructorFactory(ExpressionParser.ExpressionNode target, int arity,
-        out string factory, out IReadOnlyList<SemanticParameter>? parameters)
+        out string factory, out IReadOnlyList<SemanticParameter>? parameters,
+        IReadOnlyList<ExpressionParser.ExpressionNode>? callChildren = null)
     {
         factory = string.Empty;
         parameters = null;
@@ -1424,12 +1425,29 @@ public sealed class DelphiToCSharpTranslator
         var type = _resolver.Resolve(target.Children[0].Text, _unitName);
         if (type.IsPointer || type.DeclaringUnitName is null ||
             ProjectTranslator.UsesManagedStandaloneClass(type.DeclaringUnitName, type.ResolvedName) ||
-            _resolver.FindMember(type.ResolvedName, target.Children[1].Text, type.DeclaringUnitName, arity, constructor: true) is not { } binding)
+            _resolver.FindMember(type.ResolvedName, target.Children[1].Text, type.DeclaringUnitName, arity, constructor: true,
+                acceptsArguments: AcceptsBracketArguments) is not { } binding)
             return false;
 
         factory = $"{type.ResolvedName}.__New_{binding.Member.Name}<{type.ResolvedName}>";
         parameters = binding.Member.Parameters;
         return true;
+
+        bool AcceptsBracketArguments(SemanticMember member)
+        {
+            if (callChildren is null)
+                return true;
+            for (int i = 1; i < callChildren.Count; i++)
+            {
+                if (callChildren[i].Kind != ExpressionParser.ExpressionKind.Set)
+                    continue;
+                string formal = MapType(member.Parameters[i - 1].Type);
+                if (!formal.EndsWith("[]", StringComparison.Ordinal) &&
+                    !formal.StartsWith("HashSet<", StringComparison.Ordinal))
+                    return false;
+            }
+            return true;
+        }
     }
 
     private string TranslateCallTarget(
@@ -2398,7 +2416,8 @@ private bool TryTranslateStreamCall(
     if (operation.Length == 0)
         return false;
 
-    string? receiverType = ResolveExpressionType(target.Children[0]);
+    string? receiverType = ResolveExpressionType(target.Children[0]) ??
+        ResolveUnaryMemberType(target.Children[0])?.ResolvedName;
     if (receiverType is null ||
         !_resolver.IsInheritedTStreamOperation(
             receiverType, operation, _unitName))
@@ -2417,7 +2436,7 @@ private bool TryTranslateStreamCall(
     }
     else
     {
-        string? bufferType = ResolveExpressionType(buffer);
+        string? bufferType = ResolveExpressionType(buffer) ?? ResolveUnaryMemberType(buffer)?.ResolvedName;
         if (bufferType is null)
             return false;
         string mapped = MapType(bufferType);
@@ -2427,13 +2446,15 @@ private bool TryTranslateStreamCall(
             "long" or "ulong" or "float" or "double" or
             "IntPtr" or "UIntPtr";
 
-        if (!scalar && mapped != "byte[]")
+        bool fixedRecord = _resolver.FixedScalarRecordSize(bufferType, _unitName) > 0;
+        bool byValue = scalar || fixedRecord;
+        if (!byValue && mapped != "byte[]")
             return false;
-        if (scalar && buffer.Kind != ExpressionParser.ExpressionKind.Identifier)
+        if (byValue && buffer.Kind != ExpressionParser.ExpressionKind.Identifier)
             return false;
 
         argument = TranslateExpression(buffer);
-        if (scalar && operation is "Read" or "ReadBuffer")
+        if (byValue && operation is "Read" or "ReadBuffer")
             argument = "ref " + argument;
     }
 
@@ -2630,7 +2651,8 @@ private bool TryTranslateStreamCall(
             return false;
 
         string type = MapType(target.Text);
-        string value = TranslateExpression(expression.Children[1]);
+        string value = _resolver.ResolveProcedureType(target.Text, _unitName) is null
+            ? TranslateValueOperand(expression.Children[1], out _) : TranslateExpression(expression.Children[1]);
         translated = $"(({type})({value}))";
         return true;
     }
@@ -3717,7 +3739,7 @@ private string TranslateCall(
         formals = SemanticModelBuilder.BuildFunction(nestedRoutine).Parameters;
         target = nestedRoutine.Name;
     }
-    if (TryGetConstructorFactory(targetExpression, expression.Children.Count - 1, out string constructorFactory, out var constructorParameters))
+    if (TryGetConstructorFactory(targetExpression, expression.Children.Count - 1, out string constructorFactory, out var constructorParameters, expression.Children))
     {
         target = constructorFactory;
         formals = constructorParameters;
