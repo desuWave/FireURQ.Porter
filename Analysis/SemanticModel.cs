@@ -120,6 +120,7 @@ public sealed record SemanticFunction(
     public bool IsDestructor { get; init; }
     public IReadOnlyList<string> Modifiers { get; init; } = Array.Empty<string>();
     public string? Visibility { get; init; }
+    public IReadOnlyList<DelphiConst> LocalConstants { get; init; } = Array.Empty<DelphiConst>();
     public IReadOnlyList<DelphiFunction> LocalFunctions { get; init; } = Array.Empty<DelphiFunction>();
 }
 

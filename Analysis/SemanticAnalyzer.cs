@@ -223,6 +223,7 @@ public static class SemanticAnalyzer
             IsConstructor = function.IsConstructor,
             IsDestructor = function.IsDestructor,
             IsClassMethod = function.IsClassMethod,
+            LocalConstants = function.LocalConstants,
             Modifiers = function.Modifiers
         };
     }

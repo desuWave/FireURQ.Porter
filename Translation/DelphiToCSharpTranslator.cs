@@ -278,6 +278,15 @@ public sealed class DelphiToCSharpTranslator
                     $"    {MapType(function.ReturnType)} {context.ResultName} = default!;");
             }
 
+            foreach (var constant in function.LocalConstants)
+            {
+                string type = MapType(constant.Type);
+                string literal = type == "char" && TryTranslatePascalStringLiteral(
+                    constant.Value, out string character, preferChar: true)
+                    ? character : TranslateLiteral(constant.Value);
+                builder.AppendLine($"    const {type} {constant.Name} = {literal};");
+            }
+
             foreach (var local in function.LocalFunctions)
             {
                 var localBehavior = BehaviorAnalyzer.Analyze(behavior.FilePath, local.Name, local.BodyTokens);
@@ -4264,6 +4273,8 @@ private string TranslateAddressOf(ExpressionParser.ExpressionNode expression)
         {
             _parent = parent;
             _localFunctions = function.LocalFunctions;
+            foreach (var constant in function.LocalConstants)
+                _identifiers[constant.Name] = (constant.Name, constant.Type);
             OwnerClass = ownerClass ?? parent?.OwnerClass;
             _depth = parent is null ? 0 : parent._depth + 1;
             ResultName = function.IsProcedure && parent is not null ? parent.ResultName :

@@ -1662,6 +1662,10 @@ private static string InferConstantType(
         return "Integer";
     }
 
+    if (long.TryParse(text, System.Globalization.NumberStyles.Integer,
+            System.Globalization.CultureInfo.InvariantCulture, out _))
+        return "Int64";
+
     if (double.TryParse(
             text,
             System.Globalization.NumberStyles.Float,
@@ -1950,10 +1954,11 @@ IReadOnlyList<LexerToken> bodyTokens =
     Array.Empty<LexerToken>();
 
 var localFunctions = new List<DelphiFunction>();
+var localConstants = new List<DelphiConst>();
 if (readBody)
 {
     localVariables =
-        ParseLocalDeclarations(localFunctions);
+        ParseLocalDeclarations(localFunctions, localConstants);
 
     bodyTokens =
         ReadFunctionBody();
@@ -1968,6 +1973,7 @@ return new DelphiFunction(
     bodyTokens)
 {
     Modifiers = modifiers,
+    LocalConstants = localConstants.ToArray(),
     LocalFunctions = localFunctions.ToArray()
 };
     }
@@ -1976,7 +1982,8 @@ return new DelphiFunction(
     // LOCAL DECLARATIONS
     // ========================================================
 
-private IReadOnlyList<DelphiVariable> ParseLocalDeclarations(List<DelphiFunction> localFunctions)
+private IReadOnlyList<DelphiVariable> ParseLocalDeclarations(
+    List<DelphiFunction> localFunctions, List<DelphiConst> localConstants)
 {
     var variables =
         new List<DelphiVariable>();
@@ -1993,11 +2000,35 @@ private IReadOnlyList<DelphiVariable> ParseLocalDeclarations(List<DelphiFunction
             continue;
         }
 
-        if (PeekKeyword("const") ||
-            PeekKeyword("type"))
+        if (MatchKeyword("const"))
+        {
+            while (_position + 1 < _tokens.Count && IsIdentifier() &&
+                   _tokens[_position + 1].Text is "=" or ":")
+            {
+                string name = ExpectIdentifier();
+                bool untyped = MatchSymbol("=");
+                int first = _position;
+                string value = ReadUntilStatementTerminator();
+                int count = _position - first;
+                MatchSymbol(";");
+                // Typed constants may hold writable static storage in Delphi.
+                if (!untyped || count != 1)
+                    continue;
+                var token = _tokens[first];
+                if (token.Kind is not (TokenKind.String or TokenKind.Number) &&
+                    !value.Equals("true", StringComparison.OrdinalIgnoreCase) &&
+                    !value.Equals("false", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var type = InferConstantType(value);
+                if (type != "")
+                    localConstants.Add(new DelphiConst(name, type, value));
+            }
+            continue;
+        }
+
+        if (PeekKeyword("type"))
         {
             Advance();
-
             SkipLocalDeclarationSection();
 
             continue;
@@ -2077,6 +2108,7 @@ private void ParseLocalVariableSection(
     {
         while (!IsEnd() &&
                !PeekKeyword("var") &&
+               !PeekKeyword("const") &&
                !PeekKeyword("begin") &&
                !PeekKeyword("function") &&
                !PeekKeyword("procedure"))

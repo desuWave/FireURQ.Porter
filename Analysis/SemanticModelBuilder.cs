@@ -235,6 +235,7 @@ public static class SemanticModelBuilder
             IsDestructor = function.IsDestructor,
             IsClassMethod = function.IsClassMethod,
             Modifiers = function.Modifiers,
+            LocalConstants = function.LocalConstants,
             LocalFunctions = function.LocalFunctions
         };
     }
