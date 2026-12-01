@@ -310,6 +310,7 @@ public sealed class TypeResolver
         {
             "Class" => "Class",
             "Interface" => "Interface",
+            "Record" => "Record",
             _ => "Unknown"
         };
     }

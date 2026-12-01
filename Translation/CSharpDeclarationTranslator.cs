@@ -1670,7 +1670,12 @@ public sealed class CSharpDeclarationTranslator
         builder.AppendLine($"        public {MapType(property.Type)} this[{parameters}]");
         builder.AppendLine("        {");
         if (getter is not null)
-            builder.AppendLine($"            get => owner.{getter.Name}({indices});");
+        {
+            string access = $"owner.{getter.Name}({indices})";
+            if (MapType(property.Type) == "string" && MapType(getter.Type) == "AnsiString")
+                access += ".ToSystemText()";
+            builder.AppendLine($"            get => {access};");
+        }
         if (setter is not null)
             builder.AppendLine($"            set => owner.{setter.Name}({indices}, value);");
         builder.AppendLine("        }");

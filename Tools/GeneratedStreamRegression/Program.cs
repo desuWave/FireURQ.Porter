@@ -19,8 +19,12 @@ unit StreamCallsTest;
 interface
 type
 TStreamAlias = TStream;
+TPointValue = record
+  x: Integer;
+end;
 TUser = class
 public
+  function ReadPoint: TPointValue;
   procedure ReadBuffer(value: Integer; count: Integer);
 end;
 implementation
@@ -51,6 +55,19 @@ end;
 function ReadSome(stream: TStream; var value: Integer): Integer;
 begin
   Result := stream.Read(value, 4);
+end;
+function CopyResource(data: Pointer; count: Cardinal): TStream;
+begin
+  Result := TMemoryStream.Create;
+  with TMemoryStream(Result) do
+  begin
+    SetSize(count);
+    Move(data^, Memory^, count);
+  end;
+end;
+function ReadPointFrom(reader: TUser): TPointValue;
+begin
+  with reader do Result := ReadPoint;
 end;
 procedure UseOwn(stream: TUser);
 begin
@@ -103,7 +120,7 @@ foreach (var body in bodies)
 generated.AppendLine("}");
 
 string code = generated.ToString();
-Check("All eleven bodies are matched and translated", translated == 11);
+Check("All thirteen bodies are matched and translated", translated == 13);
 Check("Scalar reads receive ref",
     code.Contains("ReadBuffer(ref value, checked((int)(4)))"));
 Check("Pointer dereference becomes a native buffer address",
@@ -126,6 +143,9 @@ Directory.CreateDirectory(directory);
 File.WriteAllText(Path.Combine(directory, "TObject.cs"), CSharpObjectRuntime.Source);
 File.WriteAllText(Path.Combine(directory, "Streams.cs"), CSharpStreamRuntime.Source);
 File.WriteAllText(Path.Combine(directory, "Cases.cs"), code);
+File.Copy(Path.Combine(AppContext.BaseDirectory, "DelphiSystem.cs"), Path.Combine(directory, "DelphiSystem.cs"));
+File.WriteAllText(Path.Combine(directory, "AnsiStrings.cs"), CSharpAnsiStringRuntime.Source);
+File.WriteAllText(Path.Combine(directory, "Variant.cs"), CSharpVariantRuntime.Source);
 string project = Path.Combine(directory, "Probe.csproj");
 File.WriteAllText(project, """
 <Project Sdk="Microsoft.NET.Sdk">
@@ -186,8 +206,16 @@ try
     byte[] expected = { 0, 127, 128, 255 };
     Marshal.Copy(expected, 0, memory, 4);
     var native = new TMemoryStream();
+    var packed = Cases.CopyResource(memory, 4);
+    var empty = Cases.CopyResource(IntPtr.Zero, 0);
     Cases.WriteNative(native, memory, 4);
     Marshal.Copy(new byte[4], 0, memory, 4);
+    byte[] packedBytes = new byte[4];
+    Check("Packed resource owns its bytes and starts at offset zero",
+        packed.Position == 0 && packed.Read(packedBytes, 4) == 4 && packedBytes.SequenceEqual(expected));
+    Check("An empty packed resource is a valid stream", empty.Size == 0 && empty.Position == 0);
+    packed.Free();
+    empty.Free();
     native.Position = 0;
     Cases.ReadNative(native, memory, 4);
     byte[] actual = new byte[4];
@@ -201,14 +229,18 @@ finally
 }
 
 var custom = new TUser();
+Check("A parameterless record reader executes once", Cases.ReadPointFrom(custom).x == 42 && custom.Reads == 1);
 Cases.UseOwn(custom);
 Check("Custom ReadBuffer executes without stream adaptation",
     custom.Calls == 1 && custom.LastValue == 5 && custom.LastCount == 4);
 return failed == 0 ? 0 : 1;
 
 // Test receiver for the independently declared Pascal method.
+public struct TPointValue { public int x; }
 public class TUser
 {
+    public int Reads;
+    public TPointValue ReadPoint() { Reads++; return new TPointValue { x = 42 }; }
     public int Calls;
     public int LastValue;
     public int LastCount;

@@ -9,6 +9,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../Standalone/FireURQ/src/Runtime/DelphiSystem.cs;../../Standalone/FireURQ/src/Runtime/DelphiText.cs;../../Standalone/FireURQ/src/Runtime/QuestStreamReader.cs" />
+    <Compile Include="../../Standalone/FireURQ/src/Runtime/ZipPackInput.cs;$(FireURQSourceRoot)/d2dge-furq_2_2_4/d2dZipPack.cs" />
+    <None Include="$(FireURQSourceRoot)/../fireurq-master/tests/ver1.9.2/239.menu_align.qst.zip" Link="menu.zip" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="$(FireURQSourceRoot)/fireurq-master/furqLoader.cs" />
     <Compile Include="$(FireURQSourceRoot)/fireurq-master/furqDecoders.cs" />
     <Compile Include="$(FireURQSourceRoot)/__runtime/AnsiStrings.cs;$(FireURQSourceRoot)/__runtime/Variant.cs;$(FireURQSourceRoot)/__runtime/Streams.cs;$(FireURQSourceRoot)/__runtime/TObject.cs;$(FireURQSourceRoot)/__runtime/JclStringLists.cs;$(FireURQSourceRoot)/__runtime/StringListCommon.cs" />

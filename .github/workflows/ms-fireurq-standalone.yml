@@ -65,6 +65,11 @@ jobs:
           DOTNET_ROLL_FORWARD: LatestMajor
         run: dotnet run -c Release --project Tools/NativeBufferRegression/NativeBufferRegression.csproj
 
+      - name: Verify generated stream operations
+        env:
+          DOTNET_ROLL_FORWARD: LatestMajor
+        run: dotnet run -c Release --project Tools/GeneratedStreamRegression/GeneratedStreamRegression.csproj
+
       - name: Verify generated quest decoders
         env:
           DOTNET_ROLL_FORWARD: LatestMajor

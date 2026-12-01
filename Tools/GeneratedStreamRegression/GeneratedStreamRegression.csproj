@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="../../Standalone/FireURQ/src/Runtime/DelphiSystem.cs" Link="DelphiSystem.cs" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../FireURQ.Porter.csproj" />
   </ItemGroup>
 </Project>

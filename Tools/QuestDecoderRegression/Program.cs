@@ -103,6 +103,8 @@ Reject("Corrupt encrypted block", damaged, furqLoaderModule.sCorruptedData);
 Array.Fill(damaged, (byte)255, 13, 4);
 Reject("Unrepresentable padded length", damaged, furqLoaderModule.sCorruptedData);
 
+ZipChecks.Run();
+
 sealed class ShortReadStream(byte[] content) : MemoryStream(content)
 {
     public override bool CanSeek => false;

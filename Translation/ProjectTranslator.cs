@@ -649,6 +649,8 @@ static void ReleaseTargetResources(Td2dRenderTarget target)
                 string signature = translated.Split('\n')[0].TrimEnd();
                 translated = $"{signature} => global::FireURQ.Runtime.QuestStreamReader.{function.Name}({function.Parameters[0].Name});";
             }
+            if (input.Unit.Name.Equals("d2dZipPack", StringComparison.OrdinalIgnoreCase) && function.Name == "ZipCRC32")
+                translated = translated.Split('\n')[0].TrimEnd() + " => global::FireURQ.Runtime.ZipPackInput.Crc32(aBuffer, aLength);";
             string modifier = input.Unit.Name.Equals("f2LinkParser", StringComparison.OrdinalIgnoreCase) &&
                 function.Name.Equals("GetLinkRegEx", StringComparison.OrdinalIgnoreCase)
                 ? "private static "
@@ -711,6 +713,22 @@ static void ReleaseTargetResources(Td2dRenderTarget target)
                     function, group.Key, input.SemanticModel);
                 string translated = _functionTranslator.TranslateFunction(
                     function, body.Behavior, manageDestructorLifetime: true, ownerClass: group.Key);
+                if (input.Unit.Name.Equals("d2dZipPack", StringComparison.OrdinalIgnoreCase) && group.Key == "Td2dZipPack")
+                {
+                    string? expression = function.Name switch
+                    {
+                        "LoadFromStream" => "Files = ZipPackInput.ReadDirectory(ZipFileStream)",
+                        "Make" when function.IsClassMethod => "__New_Create<Td2dZipPack>(aFilename.ToSystemText(), 0)",
+                        "Extract" => "ZipPackInput.Extract(f_PackFileName, Files[I], ref aBuffer, aSize)",
+                        "IndexOf" => "ZipPackInput.IndexOf(Files, aFileName)",
+                        "Find" => "ZipPackInput.Find(Files, aWildCard, aFrom)",
+                        _ => null
+                    };
+                    if (function.IsClassMethod && function.Name == "Make")
+                        translated = "static " + translated;
+                    if (expression is not null)
+                        translated = translated.Split('\n')[0].TrimEnd() + " => " + expression + ";";
+                }
                 if (input.SemanticModel.Name.Equals("furqContext", StringComparison.OrdinalIgnoreCase) &&
                     group.Key.Equals("TFURQCode", StringComparison.OrdinalIgnoreCase) &&
                     function.Name.Equals("Load", StringComparison.OrdinalIgnoreCase) &&

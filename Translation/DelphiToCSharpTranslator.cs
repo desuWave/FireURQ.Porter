@@ -361,6 +361,13 @@ public sealed class DelphiToCSharpTranslator
                 if (name is null && arity is null)
                     name = _resolver.FindRecordField(scope.Type, node.Text, _unitName)?.Name
                         ?? _resolver.FindMember(scope.Type, node.Text, _unitName, 0)?.Member.Name;
+                if (name is null && IsRuntimeMemoryStream(scope.Type))
+                    name = (node.Text.ToUpperInvariant(), arity) switch
+                    {
+                        ("MEMORY", null) => "Memory",
+                        ("SETSIZE", 1) => "SetSize",
+                        _ => null
+                    };
                 if (name is null)
                     continue;
                 return new ExpressionParser.ExpressionNode(ExpressionParser.ExpressionKind.MemberAccess, "",
@@ -376,6 +383,12 @@ public sealed class DelphiToCSharpTranslator
                 ? node.Children.Count - 1 : null)).ToArray() };
     }
 
+    private bool IsRuntimeMemoryStream(string? type) =>
+        type is not null && _resolver?.Resolve(type, _unitName) is
+            { IsResolved: true, IsPointer: false, DeclaringUnitName: null } resolved &&
+        (resolved.ResolvedName.Equals("TMemoryStream", StringComparison.OrdinalIgnoreCase) ||
+         resolved.ResolvedName.Equals("Classes.TMemoryStream", StringComparison.OrdinalIgnoreCase));
+
     private void TranslateWith(BehaviorAnalyzer.BehaviorStatement statement, SemanticFunction function,
         StringBuilder builder, int indent)
     {
@@ -387,6 +400,13 @@ public sealed class DelphiToCSharpTranslator
         while (_currentTypeContext.ResolveIdentifier(alias) is not null)
             alias += "_";
         string target = TranslateValueOperand(receiver, out _);
+        if (receiver.Kind == ExpressionParser.ExpressionKind.Call && receiver.Children.Count == 2 &&
+            receiver.Children[0] is { Kind: ExpressionParser.ExpressionKind.Identifier } cast &&
+            IsRuntimeMemoryStream(cast.Text) && IsRuntimeIdentifier(cast.Text, 1))
+        {
+            type = "TMemoryStream";
+            target = $"((global::FireURQ.Runtime.TMemoryStream)({TranslateValueOperand(receiver.Children[1], out _)}))";
+        }
         bool recordVariable =
             receiver.Kind is ExpressionParser.ExpressionKind.Identifier or ExpressionParser.ExpressionKind.IndexAccess &&
             type is not null &&
@@ -1776,7 +1796,7 @@ public sealed class DelphiToCSharpTranslator
             (mappedExpected is "bool" or "char" or "string" or "AnsiString" or "byte" or "sbyte"
                 or "short" or "ushort" or "int" or "uint" or "long" or "ulong" or "float" or "double"
                 or "Extended" or "Variant" or "IntPtr" or "UIntPtr" ||
-             _resolver.ResolveDeclarationKind(expectedType, _unitName) is "Class" or "Interface") &&
+             _resolver.ResolveDeclarationKind(expectedType, _unitName) is "Class" or "Interface" or "Record") &&
             TryTranslateBareUnaryFunction(value, out string invocation, out _))
         {
             if (mappedExpected == "float" &&
@@ -3010,7 +3030,10 @@ private string TranslateCall(
     {
         bool IsNativeDereference(ExpressionParser.ExpressionNode node) =>
             node.Kind == ExpressionParser.ExpressionKind.Dereference && node.Children.Count == 1 &&
-            ResolveExpressionType(node.Children[0]) is string declared && _resolver?.Resolve(declared, _unitName).IsPointer == true;
+            (ResolveExpressionType(node.Children[0]) is string declared && _resolver?.Resolve(declared, _unitName).IsPointer == true ||
+             node.Children[0] is { Kind: ExpressionParser.ExpressionKind.MemberAccess } member &&
+             member.Children.Count == 2 && member.Children[1].Text.Equals("Memory", StringComparison.OrdinalIgnoreCase) &&
+             IsRuntimeMemoryStream(ResolveExpressionType(member.Children[0])));
         if (memoryOperation.Text.Equals("Move", StringComparison.OrdinalIgnoreCase) &&
             IsNativeDereference(expression.Children[1]) && IsNativeDereference(expression.Children[2]))
             return $"global::FireURQ.Runtime.DelphiSystem.MoveNative({TranslateExpression(expression.Children[1].Children[0])}, {TranslateExpression(expression.Children[2].Children[0])}, checked((int)({TranslateExpression(expression.Children[3])})))";
