@@ -18,12 +18,20 @@ var unit = new DelphiParser(new DelphiLexer("""
 unit InheritedTest;
 interface
 type
-TChild = class
+TParent = class
+  function Accept(var value: Integer): Boolean; virtual;
+end;
+TChild = class(TParent)
+  function Accept(var value: Integer): Boolean; override;
   procedure Run(value: Integer);
   procedure Change(var value: Integer);
   procedure Release;
 end;
 implementation
+function TChild.Accept(var value: Integer): Boolean;
+begin
+  Result := inherited Accept(value) or (value = 8);
+end;
 procedure TChild.Run(value: Integer);
 begin
   inherited Run(value + 1);
@@ -51,7 +59,7 @@ foreach (var body in BodyTokenAnalyzer.Analyze(unit, "InheritedTest.pas")
     if (function is null) continue;
 
     string text = translator.TranslateFunction(function,
-        BehaviorAnalyzer.Analyze(body.FilePath, body.Name, body.BodyTokens));
+        BehaviorAnalyzer.Analyze(body.FilePath, body.Name, body.BodyTokens), ownerClass: "TChild");
     generated[function.Name] = text;
     Console.WriteLine(text);
 }
@@ -66,7 +74,11 @@ Check("Named parameterless inherited becomes a call",
     generated.TryGetValue("Release", out var release) &&
     release.Contains("base.Release();"));
 
-if (generated.Count == 3)
+Check("Inherited expression retains var argument and short-circuit condition",
+    generated.TryGetValue("Accept", out var accept) &&
+    accept.Contains("base.Accept(ref value) ||"));
+
+if (generated.Count == 4)
 {
     string directory = Path.Combine(
         Path.GetTempPath(), "FireURQ.InheritedCompile." +
@@ -86,6 +98,7 @@ public class Parent
 {
     public int Seen;
     public int Releases;
+    public bool Accept(ref int value) { value++; return value == 4; }
     public void Run(int value) { Seen = value; }
     public void Change(ref int value) { value += 7; }
     public void Release() { Releases++; }
@@ -104,7 +117,9 @@ public static class Program
         int value = 3;
         child.Change(ref value);
         child.Release();
-        bool passed = child.Seen == 5 && value == 10 && child.Releases == 1;
+        int first = 3, second = 7, third = 10;
+        bool accepted = child.Accept(ref first) && child.Accept(ref second) && !child.Accept(ref third);
+        bool passed = accepted && first == 4 && second == 8 && third == 11 && child.Seen == 5 && value == 10 && child.Releases == 1;
         System.Console.WriteLine(passed
             ? "[PASS] Base calls execute with expected arguments"
             : "[FAIL] Base call behavior");

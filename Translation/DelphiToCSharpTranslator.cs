@@ -1546,6 +1546,8 @@ public sealed class DelphiToCSharpTranslator
             ExpressionParser.ExpressionKind.Literal =>
                 TranslateLiteral(expression.Text),
 
+            ExpressionParser.ExpressionKind.Inherited => TranslateInheritedExpression(expression),
+
             ExpressionParser.ExpressionKind.Binary =>
                 TranslateBinary(expression),
 
@@ -1581,6 +1583,28 @@ public sealed class DelphiToCSharpTranslator
             _ =>
                 expression.Text
         };
+    }
+
+    private string TranslateInheritedExpression(ExpressionParser.ExpressionNode value)
+    {
+        if (value.Text.Equals("inherited", StringComparison.OrdinalIgnoreCase) && _currentTypeContext is { } current)
+        {
+            var method = current.EnclosingMethod;
+            string name = method.Name[(method.Name.LastIndexOf('.') + 1)..];
+            string forwarded = string.Join(", ", method.Parameters.Select(p => MapParameterKind(p.Kind) + p.Name));
+            return $"base.{name}({forwarded})";
+        }
+
+        var binding = _currentTypeContext?.OwnerClass is { } owner
+            ? _resolver?.FindBaseMethod(owner, value.Text, _unitName, value.Children.Count) : null;
+        var arguments = value.Children.Select((arg, index) =>
+        {
+            var formal = binding?.Member.Parameters[index];
+            if (formal?.Kind.ToLowerInvariant() is "var" or "out")
+                return MapParameterKind(formal.Kind) + TranslateExpression(arg);
+            return formal is null ? TranslateValueOperand(arg, out _) : TranslateExpectedValue(arg, formal.Type);
+        });
+        return $"base.{binding?.Member.Name ?? value.Text}({string.Join(", ", arguments)})";
     }
 
     private string TranslateBinary(
@@ -2085,7 +2109,7 @@ public sealed class DelphiToCSharpTranslator
             {
                 "=" or "<>" or "<" or "<=" or ">" or ">=" or "in" => true,
                 "and" or "or" or "xor" =>
-                    IsBooleanUnaryOperand(operand.Children[0]) && IsBooleanUnaryOperand(operand.Children[1]),
+                    IsBooleanUnaryOperand(operand.Children[0]) || IsBooleanUnaryOperand(operand.Children[1]),
                 _ => false
             };
         }
@@ -2103,6 +2127,12 @@ public sealed class DelphiToCSharpTranslator
             ResolveUnaryFunctionTarget(operand.Children[0], operand.Children.Count - 1) is { } function)
             return function.Type.IsResolved && !function.Type.IsPointer &&
                 CSharpTypeMapper.Map(function.Type.ResolvedName) == "bool";
+
+        if (operand.Kind == ExpressionParser.ExpressionKind.Call && operand.Children.Count == 3 &&
+            operand.Children[0] is { Kind: ExpressionParser.ExpressionKind.Identifier } textRoutine &&
+            textRoutine.Text.ToUpperInvariant() is "ANSISTARTSTEXT" or "ANSISTARTSSTR" or "ANSISAMETEXT" &&
+            IsRuntimeIdentifier(textRoutine.Text, 2))
+            return true;
 
         if (operand.Kind == ExpressionParser.ExpressionKind.Call && operand.Children.Count == 2)
         {
@@ -2159,6 +2189,13 @@ public sealed class DelphiToCSharpTranslator
             _currentTypeContext is null)
         {
             return null;
+        }
+
+        if (expression.Kind == ExpressionParser.ExpressionKind.Inherited && _currentTypeContext.OwnerClass is { } owner)
+        {
+            if (expression.Text.Equals("inherited", StringComparison.OrdinalIgnoreCase))
+                return _currentTypeContext.EnclosingMethod.ReturnType;
+            return _resolver?.FindBaseMethod(owner, expression.Text, _unitName, expression.Children.Count)?.Member.Type;
         }
 
         if (expression.Kind == ExpressionParser.ExpressionKind.Call && expression.Children.Count > 0 &&
@@ -4429,6 +4466,7 @@ private string TranslateAddressOf(ExpressionParser.ExpressionNode expression)
         private readonly int _depth;
         public string ResultName { get; }
         public string? OwnerClass { get; }
+        public SemanticFunction EnclosingMethod { get; }
         public Dictionary<string, string> ConstCopies { get; } = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _useCapturedCopyInBody =
             new(StringComparer.OrdinalIgnoreCase);
@@ -4436,6 +4474,7 @@ private string TranslateAddressOf(ExpressionParser.ExpressionNode expression)
         public FunctionTypeContext(SemanticFunction function, FunctionTypeContext? parent, string? ownerClass)
         {
             _parent = parent;
+            EnclosingMethod = parent?.EnclosingMethod ?? function;
             _localFunctions = function.LocalFunctions;
             foreach (var constant in function.LocalConstants)
                 _identifiers[constant.Name] = (constant.Name, constant.Type);

@@ -107,86 +107,6 @@ public static class ExpressionParser
             }
         }
 
-        // Delphi inherited call:
-        //
-        // inherited Foo
-        // inherited Foo(X)
-        // inherited Foo(A, B)
-        //
-        // Представляем как отдельный ExpressionKind.Inherited.
-        // Text содержит имя вызываемого метода,
-        // Children содержат аргументы.
-        if (string.Equals(
-                tokens[start].Text,
-                "inherited",
-                StringComparison.OrdinalIgnoreCase))
-        {
-            int methodIndex =
-                start + 1;
-
-            if (methodIndex >= end)
-            {
-                return new ExpressionNode(
-                    ExpressionKind.Inherited,
-                    "inherited",
-                    Array.Empty<ExpressionNode>());
-            }
-
-            LexerToken methodToken =
-                tokens[methodIndex];
-
-            string method =
-                methodToken.Text;
-
-            int position =
-                methodIndex + 1;
-
-            var arguments =
-                new List<ExpressionNode>();
-
-            if (position < end &&
-                tokens[position].Text == "(")
-            {
-                int closeParen =
-                    FindMatchingParenthesis(
-                        tokens,
-                        position,
-                        end);
-
-                if (closeParen >= 0)
-                {
-                    arguments =
-                        ParseArguments(
-                            tokens,
-                            position + 1,
-                            closeParen);
-
-                    position =
-                        closeParen + 1;
-                }
-            }
-
-            // Если после inherited-вызова остался
-            // неожиданный хвост, сохраняем его отдельно
-            // через Raw-узел, чтобы ничего не потерять.
-            if (position < end)
-            {
-                var remaining =
-                    ParseRange(
-                        tokens,
-                        position,
-                        end);
-
-                arguments.Add(
-                    remaining);
-            }
-
-            return new ExpressionNode(
-                ExpressionKind.Inherited,
-                method,
-                arguments);
-        }
-
         // Binary operators.
         int binaryIndex =
             FindTopLevelBinaryOperator(
@@ -518,6 +438,24 @@ public static class ExpressionParser
 
         LexerToken token =
             tokens[position];
+
+        if (token.Text.Equals("inherited", StringComparison.OrdinalIgnoreCase))
+        {
+            position++;
+            if (position == end || tokens[position].Kind is not (TokenKind.Identifier or TokenKind.Keyword))
+                return new ExpressionNode(ExpressionKind.Inherited, "inherited", Array.Empty<ExpressionNode>());
+
+            string method = tokens[position++].Text;
+            if (position == end || tokens[position].Text != "(")
+                return new ExpressionNode(ExpressionKind.Inherited, method, Array.Empty<ExpressionNode>());
+
+            int close = FindMatchingParenthesis(tokens, position, end);
+            if (close < 0)
+                return null;
+            var arguments = ParseArguments(tokens, position + 1, close);
+            position = close + 1;
+            return new ExpressionNode(ExpressionKind.Inherited, method, arguments);
+        }
 
         if (token.Kind == TokenKind.Identifier ||
             token.Kind == TokenKind.Keyword)

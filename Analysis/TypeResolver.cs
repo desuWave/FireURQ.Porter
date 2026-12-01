@@ -486,6 +486,17 @@ public sealed class TypeResolver
         !string.IsNullOrWhiteSpace(method.Member.Type)
             ? (method.Member.Name, Resolve(method.Member.Type, method.UnitName)) : null;
 
+    internal (SemanticMember Member, string UnitName)? FindBaseMethod(
+        string receiver, string name, string? context, int arity)
+    {
+        var type = Resolve(receiver, context);
+        if (type.DeclaringUnitName is not { } owner || !_units.TryGetValue(owner, out var unit))
+            return null;
+        var parent = unit.Classes.FirstOrDefault(c =>
+            c.Name.Equals(type.ResolvedName, StringComparison.OrdinalIgnoreCase))?.BaseType;
+        return parent is null ? null : FindMember(parent, name, owner, arity);
+    }
+
     internal (SemanticMember Member, string UnitName)? FindMember(
         string receiver, string memberName, string? unitName, int? argumentCount, bool constructor = false,
         Func<SemanticMember, bool>? acceptsArguments = null)
