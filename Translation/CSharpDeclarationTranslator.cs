@@ -1789,8 +1789,10 @@ public sealed class CSharpDeclarationTranslator
                 ? "global::System.IntPtr"
                 : MapType(parameter.Type);
 
-        return attribute + MapParameterKind(parameter.Kind) +
-            parameterType + " @" + parameter.Name;
+        string passingMode = procedure.IsMethodOfObject &&
+            parameter.Kind.Equals("const", StringComparison.OrdinalIgnoreCase)
+            ? "in " : MapParameterKind(parameter.Kind);
+        return attribute + passingMode + parameterType + " @" + parameter.Name;
     }
 
     private string MapAliasType(string definition)

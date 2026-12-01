@@ -1516,6 +1516,11 @@ public sealed class DelphiToCSharpTranslator
             IsRuntimeIdentifier(expression.Text, 0))
             return "global::FireURQ.Runtime.DelphiMath.Random()";
 
+        if (expression.Kind == ExpressionParser.ExpressionKind.Identifier &&
+            expression.Text.Equals("timeGetTime", StringComparison.OrdinalIgnoreCase) &&
+            IsRuntimeIdentifier(expression.Text, 0))
+            return "global::FireURQ.Runtime.DelphiWindows.timeGetTime()";
+
         if (TryGetStandardListFactoryTarget(expression, out string factoryTarget))
             return factoryTarget + "()";
 
@@ -1731,7 +1736,12 @@ public sealed class DelphiToCSharpTranslator
                 or "Extended" or "Variant" or "IntPtr" or "UIntPtr" ||
              _resolver.ResolveDeclarationKind(expectedType, _unitName) is "Class" or "Interface") &&
             TryTranslateBareUnaryFunction(value, out string invocation, out _))
+        {
+            if (mappedExpected == "float" &&
+                MapType(ResolveUnaryFunctionTarget(value, 0)?.Type.ResolvedName) == "double")
+                return $"((float)({invocation}))";
             return invocation;
+        }
 
         string translated = TranslateExpression(value);
         if (mappedExpected == "int" && value.Kind == ExpressionParser.ExpressionKind.Literal &&
@@ -1744,6 +1754,16 @@ public sealed class DelphiToCSharpTranslator
             float.TryParse(translated, System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out _))
             return translated + "f";
+
+        // Delphi rounds real expressions to Single at the assignment or argument boundary.
+        if (mappedExpected == "float" &&
+            (value.Kind == ExpressionParser.ExpressionKind.Binary && value.Text is "+" or "-" or "*" or "/" ||
+             value.Kind == ExpressionParser.ExpressionKind.Unary && value.Text is "+" or "-" ||
+             value.Kind == ExpressionParser.ExpressionKind.Call && value.Children[0] is var routine &&
+             routine.Kind == ExpressionParser.ExpressionKind.Identifier &&
+             routine.Text.ToUpperInvariant() is "INT" or "SIN" or "COS" or "SQRT" or "ARCCOS" &&
+             IsRuntimeIdentifier(routine.Text, value.Children.Count - 1)))
+            return $"((float)({translated}))";
 
         if (mappedExpected is "char" or "byte" or "sbyte" or "short" or "ushort" or
             "int" or "uint" or "long" or "ulong" or "float" or "double")
@@ -3730,6 +3750,31 @@ private string TranslateCall(
         string outputs = string.Join(", ", expression.Children.Skip(2).Select(item => "out " + TranslateExpression(item)));
         return $"global::FireURQ.Runtime.DelphiMath.DecodeDateTime({date}, {outputs})";
     }
+
+    if (targetExpression.Kind == ExpressionParser.ExpressionKind.Identifier)
+    {
+        var native = (targetExpression.Text.ToUpperInvariant(), expression.Children.Count - 1) switch
+        {
+            ("PEEKMESSAGE", 5) => ("PeekMessage", 1, "out "),
+            ("GETCURSORPOS", 1) => ("GetCursorPos", 1, "out "),
+            ("GETCLIENTRECT", 2) => ("GetClientRect", 2, "out "),
+            ("MAPWINDOWPOINTS", 4) when MapType(ResolveExpressionType(expression.Children[3])) == "TRect"
+                => ("MapWindowPoints", 3, "ref "),
+            _ => (string.Empty, 0, string.Empty)
+        };
+        if (native.Item2 != 0 && IsRuntimeIdentifier(targetExpression.Text, expression.Children.Count - 1))
+        {
+            var nativeArguments = expression.Children.Skip(1).Select((argument, index) =>
+                index + 1 == native.Item2 ? native.Item3 + TranslateExpression(argument)
+                    : TranslateValueOperand(argument, out _));
+            return $"global::FireURQ.Runtime.DelphiWindows.{native.Item1}({string.Join(", ", nativeArguments)})";
+        }
+    }
+
+    if (targetExpression.Kind == ExpressionParser.ExpressionKind.Identifier &&
+        targetExpression.Text.Equals("PtInRect", StringComparison.OrdinalIgnoreCase) &&
+        expression.Children.Count == 3 && IsRuntimeIdentifier(targetExpression.Text, 2))
+        return $"global::FireURQ.Runtime.DelphiGeometry.PtInRect({TranslateValueOperand(expression.Children[1], out _)}, {TranslateValueOperand(expression.Children[2], out _)})";
 
     if (TryTranslateStreamCall(expression, targetExpression, out string streamCall))
         return streamCall;

@@ -17,6 +17,7 @@ public static class CSharpTypeMapper
             "tstrings" => "TStrings",
             "tstringlist" => "TStringList",
             "tstringlistsortcompare" => "TStringListSortCompare",
+            "d3dximage_info" => "TD3DXImageInfo",
             "tpoint" => "TPoint",
             "trect" => "TRect",
             _ => null

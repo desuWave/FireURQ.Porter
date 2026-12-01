@@ -34,6 +34,18 @@ internal struct TWndClass
     public string? lpszMenuName, lpszClassName;
 }
 
+[StructLayout(LayoutKind.Sequential)]
+internal struct TMsg
+{
+    public IntPtr hwnd;
+    public uint message;
+    public UIntPtr wParam;
+    public IntPtr lParam;
+    public uint time;
+    public TPoint pt;
+    public uint lPrivate;
+}
+
 internal static class DelphiWindows
 {
     public const uint CS_VREDRAW = 1, CS_HREDRAW = 2, CS_DBLCLKS = 8, CS_OWNDC = 0x20;
@@ -50,6 +62,37 @@ internal static class DelphiWindows
     [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool FreeLibrary(IntPtr module);
+
+    [DllImport("user32.dll", EntryPoint = "PeekMessageW", ExactSpelling = true)]
+    public static extern bool PeekMessage(out TMsg message, IntPtr window, uint first, uint last, uint flags);
+
+    [DllImport("user32.dll", EntryPoint = "DispatchMessageW", ExactSpelling = true)]
+    public static extern IntPtr DispatchMessage(in TMsg message);
+
+    [DllImport("user32.dll", EntryPoint = "PostMessageW", ExactSpelling = true)]
+    public static extern bool PostMessage(IntPtr window, uint message, UIntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    public static extern bool GetCursorPos(out TPoint point);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    public static extern bool GetClientRect(IntPtr window, out TRect rect);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    public static extern IntPtr WindowFromPoint(TPoint point);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    public static extern short GetAsyncKeyState(int key);
+
+    [DllImport("user32.dll", EntryPoint = "MapWindowPoints", ExactSpelling = true)]
+    private static extern int MapRectNative(IntPtr from, IntPtr to, ref TRect rect, uint count);
+
+    public static int MapWindowPoints(IntPtr from, IntPtr to, ref TRect rect, uint count)
+    {
+        if (count > 2)
+            throw new ArgumentOutOfRangeException(nameof(count));
+        return MapRectNative(from, to, ref rect, count);
+    }
 
     public static bool SUCCEEDED(int result) => result >= 0;
     public static uint GetTickCount => unchecked((uint)Environment.TickCount);
