@@ -1617,6 +1617,12 @@ public sealed class DelphiToCSharpTranslator
                     type is not null && System.Text.RegularExpressions.Regex.IsMatch(type,
                         @"^array\s*\[\s*0\s*\.\.[^\]]+\]\s*of\s+AnsiChar$",
                         System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                if (MapType(leftType) == "AnsiString" && (MapType(rightType) == "string" ||
+                    rhs.Kind == ExpressionParser.ExpressionKind.Literal && right.StartsWith('"')))
+                    right = $"global::FireURQ.Runtime.AnsiString.FromSystemText({right})";
+                if (MapType(rightType) == "AnsiString" && (MapType(leftType) == "string" ||
+                    lhs.Kind == ExpressionParser.ExpressionKind.Literal && left.StartsWith('"')))
+                    left = $"global::FireURQ.Runtime.AnsiString.FromSystemText({left})";
                 if (IsAnsiBuffer(leftType) && (MapType(rightType) == "string" ||
                     rhs.Kind == ExpressionParser.ExpressionKind.Literal && right.StartsWith('"')))
                     left = $"global::FireURQ.Runtime.DelphiText.FromAnsiCharArray({left})";
@@ -4128,9 +4134,8 @@ private static bool IsBuiltInDelphiType(
         if (expression.Children.Count < 2)
             return expression.Text;
 
-        string value =
-            TranslateExpression(
-                expression.Children[0]);
+        var operand = expression.Children[0];
+        string value = TranslateValueOperand(operand, out _);
 
         ExpressionParser.ExpressionNode set =
             expression.Children[1];
@@ -4139,7 +4144,6 @@ private static bool IsBuiltInDelphiType(
             ExpressionParser.ExpressionKind.Set)
         {
             string translatedSet = TranslateExpression(set);
-            var operand = expression.Children[0];
             string? valueType = ResolveExpressionType(operand) ?? ResolveUnaryMemberType(operand)?.ResolvedName;
             string mapped = MapType(valueType);
             if (mapped is "byte" or "char" or "int")
@@ -4148,6 +4152,16 @@ private static bool IsBuiltInDelphiType(
             if (setType is not null && MapType(setType) == $"HashSet<{mapped}>")
                 return $"{translatedSet}.Contains({value})";
             return $"{translatedSet}.Contains((int)({value}))";
+        }
+
+        bool capture = operand.Kind is not (ExpressionParser.ExpressionKind.Identifier or ExpressionParser.ExpressionKind.Literal) ||
+            value.EndsWith("()", StringComparison.Ordinal);
+        string testedValue = value;
+        if (capture)
+        {
+            testedValue = "__setMember";
+            while (_currentTypeContext?.ResolveIdentifier(testedValue) is not null)
+                testedValue += "_";
         }
 
         var conditions =
@@ -4173,7 +4187,7 @@ private static bool IsBuiltInDelphiType(
                         TranslateExpectedValue(element.Children[1], "Char");
 
                     conditions.Add(
-                        $"({value} >= {lower} && {value} <= {upper})");
+                        $"({testedValue} >= {lower} && {testedValue} <= {upper})");
                 }
 
                 continue;
@@ -4183,12 +4197,11 @@ private static bool IsBuiltInDelphiType(
                 TranslateExpectedValue(element, "Char");
 
             conditions.Add(
-                $"({value} == {translatedElement})");
+                $"({testedValue} == {translatedElement})");
         }
 
-        return conditions.Count == 0
-            ? "false"
-            : $"({string.Join(" || ", conditions)})";
+        string predicate = conditions.Count == 0 ? "false" : $"({string.Join(" || ", conditions)})";
+        return capture ? $"(({value}) switch {{ var {testedValue} => {predicate} }})" : predicate;
     }
 
 private string TranslateLiteral(
