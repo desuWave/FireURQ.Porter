@@ -1577,6 +1577,9 @@ public sealed class DelphiToCSharpTranslator
             ExpressionParser.ExpressionKind.AddressOf =>
                 TranslateAddressOf(expression),
 
+            ExpressionParser.ExpressionKind.Dereference when ScalarPointee(expression) is { } scalar =>
+                $"global::FireURQ.Runtime.DelphiSystem.Dereference<{MapType(scalar)}>({TranslateExpression(expression.Children[0])})",
+
             ExpressionParser.ExpressionKind.Dereference =>
                 expression.Children.Count == 0
                     ? expression.Text
@@ -1700,6 +1703,11 @@ public sealed class DelphiToCSharpTranslator
                     System.Globalization.NumberStyles.AllowHexSpecifier, System.Globalization.CultureInfo.InvariantCulture,
                     out ulong hexadecimal) && hexadecimal <= long.MaxValue);
 
+        if (value.Kind == ExpressionParser.ExpressionKind.Call && value.Children.Count == 2 &&
+            value.Children[0].Kind == ExpressionParser.ExpressionKind.Identifier &&
+            value.Children[0].Text.ToUpperInvariant() is "BYTE" or "WORD" or "INTEGER" or "LONGWORD" &&
+            IsRuntimeIdentifier(value.Children[0].Text, 1))
+            return true;
         if (value.Kind == ExpressionParser.ExpressionKind.Unary &&
             value.Children.Count == 1 && value.Text is "+" or "-")
             return IsOrdinalArithmetic(value.Children[0]);
@@ -2197,6 +2205,18 @@ public sealed class DelphiToCSharpTranslator
             : null;
     }
 
+    private string? ScalarPointee(ExpressionParser.ExpressionNode expression)
+    {
+        if (expression.Kind != ExpressionParser.ExpressionKind.Dereference || expression.Children.Count != 1)
+            return null;
+        var address = expression.Children[0];
+        var declared = ResolveExpressionType(address);
+        var pointer = declared is null ? ResolveUnaryMemberType(address) : _resolver?.Resolve(declared, _unitName);
+        return pointer is { IsResolved: true, PointerDepth: 1 } &&
+            MapType(pointer.ResolvedName) is "byte" or "sbyte" or "short" or "ushort" or "int" or "uint" or "long" or "ulong"
+            ? pointer.ResolvedName : null;
+    }
+
     private string? ResolveExpressionType(
         ExpressionParser.ExpressionNode? expression)
     {
@@ -2205,6 +2225,9 @@ public sealed class DelphiToCSharpTranslator
         {
             return null;
         }
+
+        if (expression.Kind == ExpressionParser.ExpressionKind.Dereference)
+            return ScalarPointee(expression);
 
         if (expression.Kind == ExpressionParser.ExpressionKind.Inherited && _currentTypeContext.OwnerClass is { } owner)
         {
@@ -2459,6 +2482,9 @@ public sealed class DelphiToCSharpTranslator
     private bool IsManagedString(ExpressionParser.ExpressionNode expression)
     {
         string? type = ResolveExpressionType(expression) ?? ResolveUnaryMemberType(expression)?.ResolvedName;
+        if (type is null && expression.Kind == ExpressionParser.ExpressionKind.Identifier &&
+            _resolver?.TryResolveConstant(expression.Text, _unitName, out var constant, out _) == true)
+            type = constant?.Type;
         return type is not null && MapType(type) == "string";
     }
 
@@ -3019,6 +3045,32 @@ private string TranslateCall(
             string bytes = TranslateValueOperand(expression.Children[3], out _);
             return $"global::FireURQ.Runtime.DelphiText.MoveAscii({TranslateLiteral(literal.Text)}, ref {targetText}, {start}, checked((int)({bytes})))";
         }
+        if (expression.Children[3].Text == "4")
+        {
+            string? NativeAddress(ExpressionParser.ExpressionNode node)
+            {
+                if (node.Kind != ExpressionParser.ExpressionKind.Dereference || node.Children.Count != 1)
+                    return null;
+                var address = node.Children[0];
+                if (address.Kind == ExpressionParser.ExpressionKind.Identifier && MapType(ResolveExpressionType(address)) == "IntPtr")
+                    return TranslateExpression(address);
+                if (address.Kind == ExpressionParser.ExpressionKind.Call && address.Children.Count == 2 &&
+                    address.Children[0].Text.Equals("Pointer", StringComparison.OrdinalIgnoreCase) &&
+                    address.Children[1] is { Kind: ExpressionParser.ExpressionKind.Binary, Text: "+" or "-" } sum &&
+                    sum.Children.Count == 2 && sum.Children[0] is { Kind: ExpressionParser.ExpressionKind.Call } ordinal &&
+                    ordinal.Children.Count == 2 && ordinal.Children[0].Text.Equals("Integer", StringComparison.OrdinalIgnoreCase) &&
+                    MapType(ResolveExpressionType(ordinal.Children[1])) == "IntPtr" && IsOrdinalArithmetic(sum.Children[1]))
+                    return $"({TranslateExpression(ordinal.Children[1])} {sum.Text} checked((nint)({TranslateValueOperand(sum.Children[1], out _)})))";
+                return null;
+            }
+
+            if (MapType(ResolveExpressionType(destinationMove)) == "uint" &&
+                destinationMove.Kind == ExpressionParser.ExpressionKind.Identifier && NativeAddress(source) is { } from)
+                return $"{TranslateExpression(destinationMove)} = unchecked((uint)global::System.Runtime.InteropServices.Marshal.ReadInt32({from}))";
+            if (MapType(ResolveExpressionType(source)) == "uint" &&
+                source.Kind == ExpressionParser.ExpressionKind.Identifier && NativeAddress(destinationMove) is { } to)
+                return $"global::System.Runtime.InteropServices.Marshal.WriteInt32({to}, unchecked((int){TranslateExpression(source)}))";
+        }
         string sourceType = MapType(ResolveExpressionType(source) ?? ResolveUnaryMemberType(source)?.ResolvedName);
         if (sourceType.EndsWith("[]", StringComparison.Ordinal) &&
             destinationMove.Kind == ExpressionParser.ExpressionKind.IndexAccess && destinationMove.Children.Count == 2 &&
@@ -3247,6 +3299,13 @@ private string TranslateCall(
         string word = TranslateValueOperand(argument, out _);
         return $"unchecked((ushort)((uint)({word}) >> 16))";
     }
+
+    if (_unitName?.Equals("furqDecoders", StringComparison.OrdinalIgnoreCase) == true &&
+        expression.Children.Count == 2 && expression.Children[0].Text.Equals("Byte", StringComparison.OrdinalIgnoreCase) &&
+        expression.Children[1] is { Kind: ExpressionParser.ExpressionKind.IndexAccess } keyIndex && keyIndex.Children.Count == 2 &&
+        keyIndex.Children[0].Text.Equals("cQS2Key", StringComparison.OrdinalIgnoreCase) &&
+        _currentTypeContext?.ResolveIdentifier(keyIndex.Children[0].Text) is null)
+        return $"__qs2KeyBytes[({TranslateValueOperand(keyIndex.Children[1], out _)}) - 1]";
 
     if (TryTranslateDeclaredTypeCast(expression, out string declaredCast))
         return declaredCast;

@@ -203,6 +203,13 @@ public sealed class CSharpDeclarationTranslator
                 isRecordInitializer;
             string modifier = requiresStaticReadonly ? "public static readonly" : "public const";
             builder.AppendLine($"{modifier} {type} {constant.Name} = {value};");
+            if (unit.Name.Equals("furqDecoders", StringComparison.OrdinalIgnoreCase) &&
+                constant.Name.Equals("cQS2key", StringComparison.OrdinalIgnoreCase) && type == "string")
+            {
+                // ProjectTranslator decodes these Pascal sources as Windows-1251.
+                // QS2 uses the literal's original bytes, including values above 127.
+                builder.AppendLine($"internal static readonly byte[] __qs2KeyBytes = global::System.Text.CodePagesEncodingProvider.Instance.GetEncoding(1251)!.GetBytes({constant.Name});");
+            }
         }
 
         return builder.ToString();

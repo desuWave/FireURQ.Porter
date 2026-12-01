@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <FireURQSourceRoot Condition="'$(FireURQSourceRoot)' == ''">$(MSBuildProjectDirectory)/../../.fireurq-work/translation-output</FireURQSourceRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Standalone/FireURQ/src/Runtime/DelphiSystem.cs" />
+    <Compile Include="$(FireURQSourceRoot)/fireurq-master/furqDecoders.cs" />
+    <Compile Include="$(FireURQSourceRoot)/__runtime/AnsiStrings.cs;$(FireURQSourceRoot)/__runtime/Variant.cs;$(FireURQSourceRoot)/__runtime/Streams.cs;$(FireURQSourceRoot)/__runtime/TObject.cs;$(FireURQSourceRoot)/__runtime/JclStringLists.cs;$(FireURQSourceRoot)/__runtime/StringListCommon.cs" />
+  </ItemGroup>
+</Project>
