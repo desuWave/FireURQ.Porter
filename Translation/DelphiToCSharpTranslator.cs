@@ -1704,6 +1704,8 @@ public sealed class DelphiToCSharpTranslator
             return character;
 
         string mappedExpected = MapType(expectedType);
+        if (mappedExpected is "IntPtr" or "UIntPtr" && IsNilLiteral(value))
+            return mappedExpected + ".Zero";
         if (mappedExpected is "string" or "AnsiString")
         {
             string? declared = ResolveExpressionType(value) ?? ResolveUnaryMemberType(value)?.ResolvedName
@@ -1781,7 +1783,10 @@ public sealed class DelphiToCSharpTranslator
                 value.Kind == ExpressionParser.ExpressionKind.Literal &&
                 double.TryParse(translated, System.Globalization.NumberStyles.Float,
                     System.Globalization.CultureInfo.InvariantCulture, out _);
-            if ((numericSource || IsOrdinalArithmetic(value)) && mappedSource != mappedExpected)
+            // WPARAM and LPARAM are pointer-sized integers in the Windows message ABI.
+            bool messageInteger = sourceType?.ToUpperInvariant() is "WPARAM" or "LPARAM" or "LRESULT" &&
+                mappedExpected is "int" or "uint" or "long" or "ulong";
+            if ((numericSource || messageInteger || IsOrdinalArithmetic(value)) && mappedSource != mappedExpected)
                 return $"unchecked(({mappedExpected})({translated}))";
         }
 
