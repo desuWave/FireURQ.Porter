@@ -1407,6 +1407,8 @@ public sealed class DelphiToCSharpTranslator
             typeName = "TObjectList";
         else if (receiver.Text.Equals("TInterfaceList", StringComparison.OrdinalIgnoreCase))
             typeName = "TInterfaceList";
+        else if (receiver.Text.Equals("TMemoryStream", StringComparison.OrdinalIgnoreCase))
+            typeName = "TMemoryStream";
         else if (receiver.Text.Equals("TStringList", StringComparison.OrdinalIgnoreCase))
             typeName = "TStringList";
         else
@@ -3960,6 +3962,32 @@ private string TranslateCall(
         if (dataType is { IsResolved: true, IsPointer: false })
             formals = _resolver.ResolveProcedureType(dataType.ResolvedName,
                 dataType.DeclaringUnitName ?? _unitName)?.Parameters;
+    }
+
+    if (formals is null && _resolver is not null &&
+        targetExpression.Kind == ExpressionParser.ExpressionKind.MemberAccess && targetExpression.Children.Count == 2)
+    {
+        var instance = targetExpression.Children[0];
+        string? receiverType = ResolveExpressionType(instance) ?? ResolveUnaryMemberType(instance)?.ResolvedName;
+        string memberName = targetExpression.Children[1].Text.ToUpperInvariant();
+        if (receiverType is not null && _resolver.Resolve(receiverType, _unitName) is { DeclaringUnitName: null } listType &&
+            MapType(listType.ResolvedName) is "IJclStringList" or "TStringList" or "TStrings")
+        {
+            if (expression.Children.Count == 2 && memberName is "ADD" or "INDEXOF")
+                formals = [new SemanticParameter("value", "string", "value")];
+            else if (expression.Children.Count == 3 && memberName == "FIND" && MapType(receiverType) == "IJclStringList")
+                formals = [new SemanticParameter("value", "string", "value"), new SemanticParameter("index", "Integer", "out")];
+        }
+        else if (receiverType is null && instance.Text.Equals("TFileStream", StringComparison.OrdinalIgnoreCase) &&
+            memberName == "CREATE" && expression.Children.Count is 3 or 4 &&
+            _resolver.Resolve(instance.Text, _unitName).DeclaringUnitName is null)
+        {
+            var fileParameters = new List<SemanticParameter> {
+                new("fileName", "string", "value"), new("mode", "Word", "value") };
+            if (expression.Children.Count == 4)
+                fileParameters.Add(new("rights", "Cardinal", "value"));
+            formals = fileParameters;
+        }
     }
 
     var arguments = new List<string>();

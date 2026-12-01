@@ -124,6 +124,10 @@ Check("Enabling Sorted orders complete entries",
     list[0] == "alpha" && (double)list.Variants[0] == 10 &&
     list[1] == "zeta" && (double)list.Variants[1] == 90);
 
+Check("Find identifies the stored resource independent of case",
+    list.Find("ALPHA", out int position) && position == 0);
+Check("Find returns the insertion point for a missing resource",
+    !list.Find("middle", out position) && position == 1);
 int middle = list.Add("middle");
 Check("Sorted Add returns the inserted position",
     middle == 1 && list[1] == "middle");

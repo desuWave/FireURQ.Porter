@@ -44,6 +44,7 @@ public interface IJclStringList
     JclIndexedValues<int, IJclStringList> Lists { get; }
     int Add(string value);
     int IndexOf(string value);
+    bool Find(string value, out int index);
     IJclStringList Sort();
     IJclStringList Delete(int index);
     IJclStringList Clear();
@@ -250,6 +251,33 @@ public sealed class TJclStringList : TInterfacedObject, IJclStringList
             return appended;
         }
 
+        bool found = Find(value, out int low);
+        if (found && Duplicates == TDuplicates.dupIgnore)
+            return low;
+
+        if (Duplicates == TDuplicates.dupError)
+        {
+            var uniqueEntries = new Dictionary<string, Entry>(Comparer);
+            foreach (Entry existing in entries)
+                uniqueEntries.TryAdd(existing.Text, existing);
+            uniqueEntries.Add(value, new Entry(value));
+        }
+
+        entries.Insert(low, new Entry(value));
+        return low;
+    }
+
+    public bool Find(string value, out int index)
+    {
+        if (!Sorted)
+        {
+            index = IndexOf(value);
+            if (index >= 0)
+                return true;
+            index = Count;
+            return false;
+        }
+
         StringComparer comparer = Comparer;
         int low = 0;
         int high = entries.Count;
@@ -263,23 +291,8 @@ public sealed class TJclStringList : TInterfacedObject, IJclStringList
                 high = middle;
         }
 
-        if (low < entries.Count &&
-            comparer.Equals(entries[low].Text, value) &&
-            Duplicates == TDuplicates.dupIgnore)
-        {
-            return low;
-        }
-
-        if (Duplicates == TDuplicates.dupError)
-        {
-            var uniqueEntries = new Dictionary<string, Entry>(comparer);
-            foreach (Entry existing in entries)
-                uniqueEntries.TryAdd(existing.Text, existing);
-            uniqueEntries.Add(value, new Entry(value));
-        }
-
-        entries.Insert(low, new Entry(value));
-        return low;
+        index = low;
+        return low < entries.Count && comparer.Equals(entries[low].Text, value);
     }
 
     public int IndexOf(string value)
