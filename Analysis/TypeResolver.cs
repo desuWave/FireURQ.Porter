@@ -658,35 +658,29 @@ public sealed class TypeResolver
         return ambiguous ? null : declaration?.Type.ProcedureType;
     }
 
-    internal TypeResolution? FindUnitVariableType(string name, string? unitName)
+    internal (SemanticVariable Variable, string Owner)? FindVisibleVariable(string name, string? unitName)
     {
         if (unitName is null || !_units.TryGetValue(unitName, out var unit))
             return null;
         SemanticVariable? VariableIn(SemanticUnit owner) => owner.Variables.FirstOrDefault(
             v => v.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
         if (VariableIn(unit) is { } local)
-            return Resolve(local.Type, unit.Name);
+            return (local, unit.Name);
 
-        TypeResolution? match = null;
+        (SemanticVariable Variable, string Owner)? match = null;
         foreach (string dependency in unit.Uses.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             if (!_units.TryGetValue(dependency, out var imported) || VariableIn(imported) is not { } variable)
                 continue;
             if (match is not null)
                 return null;
-            match = Resolve(variable.Type, imported.Name);
+            match = (variable, imported.Name);
         }
         return match;
     }
 
-    internal SemanticProcedureType? FindUnitProcedureVariable(string name, string? unitName)
-    {
-        if (unitName is null || !_units.TryGetValue(unitName, out var unit))
-            return null;
-
-        return unit.Variables.FirstOrDefault(variable =>
-            variable.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.ProcedureType;
-    }
+    internal TypeResolution? FindUnitVariableType(string name, string? unitName) =>
+        FindVisibleVariable(name, unitName) is { } binding ? Resolve(binding.Variable.Type, binding.Owner) : null;
 
     public bool HasVisibleValueDeclaration(string name, string unitName)
     {

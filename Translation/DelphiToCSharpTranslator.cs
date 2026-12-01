@@ -1850,7 +1850,14 @@ public sealed class DelphiToCSharpTranslator
 
         SemanticProcedureType? procedure = null;
         if (expression.Kind == ExpressionParser.ExpressionKind.Identifier)
-            procedure = _resolver.FindUnitProcedureVariable(expression.Text, _unitName);
+        {
+            if (_currentTypeContext?.ResolveLocalFunction(expression.Text, 0, valueOnly: false).Found == true ||
+                _currentTypeContext?.OwnerClass is { } owner &&
+                (_resolver.FindMember(owner, expression.Text, _unitName, null) is not null ||
+                 _resolver.FindMember(owner, expression.Text, _unitName, 0) is not null))
+                return false;
+            procedure = _resolver.FindVisibleVariable(expression.Text, _unitName)?.Variable.ProcedureType;
+        }
         else if (expression.Kind == ExpressionParser.ExpressionKind.MemberAccess &&
             expression.Children.Count == 2)
         {
@@ -3164,6 +3171,31 @@ private string TranslateCall(
         return $"{operation}({TranslateValueOperand(expression.Children[1], out _)})";
     }
 
+    if (expression.Children.Count == 2 &&
+        string.Equals(_unitName, "d2dCore", StringComparison.OrdinalIgnoreCase) &&
+        expression.Children[0].Kind == ExpressionParser.ExpressionKind.Identifier)
+    {
+        var argument = expression.Children[1];
+        if (expression.Children[0].Text.Equals("TObject", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(ResolveExpressionType(argument), "HSAMPLE", StringComparison.OrdinalIgnoreCase))
+            return $"global::FireURQ.Runtime.BassSampleHandle.Store({TranslateExpression(argument)})";
+
+        if (expression.Children[0].Text.Equals("HSAMPLE", StringComparison.OrdinalIgnoreCase) &&
+            argument.Kind == ExpressionParser.ExpressionKind.IndexAccess && argument.Children.Count == 2 &&
+            argument.Children[0] is { Kind: ExpressionParser.ExpressionKind.MemberAccess } slots &&
+            slots.Children.Count == 2 && slots.Children[1].Text.Equals("Objects", StringComparison.OrdinalIgnoreCase) &&
+            slots.Children[0].Text.Equals("f_SndSamples", StringComparison.OrdinalIgnoreCase))
+            return $"global::FireURQ.Runtime.BassSampleHandle.Read({TranslateExpression(argument)})";
+    }
+
+    if (expression.Children.Count == 2 && expression.Children[0].Text.Equals("HiWord", StringComparison.OrdinalIgnoreCase) &&
+        expression.Children[0].Kind == ExpressionParser.ExpressionKind.Identifier && IsRuntimeIdentifier(expression.Children[0].Text, 1))
+    {
+        var argument = expression.Children[1];
+        string word = TranslateValueOperand(argument, out _);
+        return $"unchecked((ushort)((uint)({word}) >> 16))";
+    }
+
     if (TryTranslateDeclaredTypeCast(expression, out string declaredCast))
         return declaredCast;
 
@@ -3827,12 +3859,7 @@ private string TranslateCall(
         TranslateCallTarget(
             targetExpression);
 
-    var signature = targetExpression.Kind == ExpressionParser.ExpressionKind.Identifier &&
-        _currentTypeContext?.OwnerClass is null && ResolveExpressionType(targetExpression) is null
-        ? _resolver?.FindUnitProcedureVariable(targetExpression.Text, _unitName)
-        : null;
-
-    IReadOnlyList<SemanticParameter>? formals = signature?.Parameters;
+    IReadOnlyList<SemanticParameter>? formals = null;
     if (targetExpression.Kind == ExpressionParser.ExpressionKind.Identifier &&
         _currentTypeContext?.ResolveLocalFunction(targetExpression.Text,
             expression.Children.Count - 1, valueOnly: false).Function is { } nestedRoutine)
@@ -3874,6 +3901,13 @@ private string TranslateCall(
                 : binding.Member.Name;
         }
     }
+
+    if (formals is null && targetExpression.Kind == ExpressionParser.ExpressionKind.Identifier &&
+        ResolveExpressionType(targetExpression) is null &&
+        _currentTypeContext?.ResolveLocalFunction(targetExpression.Text, expression.Children.Count - 1, valueOnly: false).Found != true &&
+        (_currentTypeContext?.OwnerClass is not { } enclosingType ||
+         _resolver?.FindMember(enclosingType, targetExpression.Text, _unitName, null) is null))
+        formals = _resolver?.FindVisibleVariable(targetExpression.Text, _unitName)?.Variable.ProcedureType?.Parameters;
 
     if (formals is null && targetExpression.Kind == ExpressionParser.ExpressionKind.Identifier &&
         ResolveExpressionType(targetExpression) is null &&
