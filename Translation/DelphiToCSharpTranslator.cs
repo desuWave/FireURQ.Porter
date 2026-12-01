@@ -1855,8 +1855,21 @@ public sealed class DelphiToCSharpTranslator
         return suffix ?? string.Empty;
     }
 
-    private string TranslateCondition(ExpressionParser.ExpressionNode? operand) =>
-        operand is null ? string.Empty : TranslateValueOperand(operand, out _);
+    private string TranslateCondition(ExpressionParser.ExpressionNode? operand)
+    {
+        if (operand is null)
+            return string.Empty;
+        if (operand.Kind == ExpressionParser.ExpressionKind.Unary && operand.Children.Count == 1 &&
+            operand.Text.Equals("not", StringComparison.OrdinalIgnoreCase))
+            return $"!({TranslateCondition(operand.Children[0])})";
+        if (operand.Kind == ExpressionParser.ExpressionKind.Binary && operand.Children.Count == 2 &&
+            operand.Text.ToLowerInvariant() is "and" or "or" or "xor")
+        {
+            string op = operand.Text.ToLowerInvariant() switch { "and" => "&&", "or" => "||", _ => "^" };
+            return $"({TranslateCondition(operand.Children[0])} {op} {TranslateCondition(operand.Children[1])})";
+        }
+        return TranslateValueOperand(operand, out _);
+    }
 
     private string TranslateValueOperand(ExpressionParser.ExpressionNode operand, out bool isBoolean)
     {
@@ -4036,6 +4049,20 @@ private string TranslateCall(
             ? "IntPtr.Zero"
             : "null";
         return $"({assignedValue} != {nullValue})";
+    }
+
+    // Inc(Longword(pointer), n) advances a byte address, regardless of the pointed-to type.
+    if (targetExpression.Kind == ExpressionParser.ExpressionKind.Identifier &&
+        targetExpression.Text.ToUpperInvariant() is "INC" or "DEC" && arguments.Count is 1 or 2 &&
+        IsRuntimeIdentifier(targetExpression.Text, arguments.Count) &&
+        expression.Children[1] is { Kind: ExpressionParser.ExpressionKind.Call } ordinalCast &&
+        ordinalCast.Children.Count == 2 && ordinalCast.Children[0].Text.ToUpperInvariant() is "LONGWORD" or "CARDINAL" &&
+        ordinalCast.Children[1] is { Kind: ExpressionParser.ExpressionKind.Identifier } pointerSlot &&
+        ResolveExpressionType(pointerSlot) is string slotType && _resolver?.Resolve(slotType, _unitName).IsPointer == true)
+    {
+        string offset = arguments.Count == 2 ? $"checked((nint)({arguments[1]}))" : "1";
+        string op = targetExpression.Text.Equals("Inc", StringComparison.OrdinalIgnoreCase) ? "+=" : "-=";
+        return $"{TranslateExpression(pointerSlot)} {op} {offset}";
     }
 
     if (targetExpression.Kind == ExpressionParser.ExpressionKind.Identifier &&
