@@ -53,3 +53,66 @@ finally
     Marshal.FreeHGlobal(target);
     Marshal.FreeHGlobal(source);
 }
+
+const string expected = ":0\r\npln Привет!\0\r\n";
+byte[] payload = Convert.FromHexString("3a300d0a706c6e20cff0e8e2e5f221000d0a");
+byte[] qs2File = Convert.FromHexString(
+    "7374756200" + "515332002a000000120000005b53d58a" +
+    "9277bb1dc7291d8a3ae7e587c37559f6c632cb1750f59d3a");
+string Load(byte[] file, Func<FireURQ.Runtime.TStream, string> loader)
+{
+    using var input = new MemoryStream(new byte[] { 0x7f }.Concat(file).ToArray());
+    input.Position = 1;
+    return loader(new FireURQ.Runtime.TManagedStream(input, false));
+}
+
+Check("QST from current offset preserves Cyrillic and embedded NUL",
+    Load(payload, furqLoaderModule.FURQLoadQST) == expected);
+Check("QS1 decodes binary bytes before interpreting Windows-1251",
+    Load(payload.Select(b => b < 32 ? b : unchecked((byte)(31 - b))).ToArray(),
+        furqLoaderModule.FURQLoadQS1) == expected);
+Check("QS2 stub, header, block padding and CRC",
+    Load(qs2File, furqLoaderModule.FURQLoadQS2) == expected);
+using (var partial = new ShortReadStream(qs2File.Concat(new byte[] { 123 }).ToArray()))
+{
+    Check("QS2 accepts partial forward-only reads and leaves trailing bytes",
+        furqLoaderModule.FURQLoadQS2(new FireURQ.Runtime.TManagedStream(partial, false)) == expected &&
+        partial.ReadByte() == 123);
+}
+Check("Empty QST, QS1 and QS2",
+    Load([], furqLoaderModule.FURQLoadQST) == "" &&
+    Load([], furqLoaderModule.FURQLoadQS1) == "" &&
+    Load(Convert.FromHexString("0051533200000000000000000000000000"), furqLoaderModule.FURQLoadQS2) == "");
+
+void Reject(string name, byte[] input, string message)
+{
+    try { Load(input, furqLoaderModule.FURQLoadQS2); }
+    catch (EFURQLoadError e) when (e.Message == message) { Check(name, true); return; }
+    throw new InvalidOperationException(name);
+}
+
+Reject("Unterminated QS2 stub", [65, 66], furqLoaderModule.sUnexpectedEndOfStream);
+Reject("Truncated header", qs2File[..20], furqLoaderModule.sUnexpectedEndOfStream);
+Reject("Missing final padding byte", qs2File[..^1], furqLoaderModule.sUnexpectedEndOfStream);
+var damaged = (byte[])qs2File.Clone();
+damaged[8] = 1;
+Reject("Nonzero signature terminator", damaged, furqLoaderModule.sCorruptedData);
+damaged = (byte[])qs2File.Clone();
+damaged[^1] ^= 0x40;
+Reject("Corrupt encrypted block", damaged, furqLoaderModule.sCorruptedData);
+Array.Fill(damaged, (byte)255, 13, 4);
+Reject("Unrepresentable padded length", damaged, furqLoaderModule.sCorruptedData);
+
+sealed class ShortReadStream(byte[] content) : MemoryStream(content)
+{
+    public override bool CanSeek => false;
+    public override long Length => throw new NotSupportedException();
+    public override long Position
+    {
+        get => throw new NotSupportedException();
+        set => throw new NotSupportedException();
+    }
+    public override int Read(byte[] buffer, int offset, int count) =>
+        base.Read(buffer, offset, Math.Min(2, count));
+    public override int Read(Span<byte> buffer) => base.Read(buffer[..Math.Min(2, buffer.Length)]);
+}

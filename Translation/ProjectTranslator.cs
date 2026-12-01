@@ -640,6 +640,15 @@ static void ReleaseTargetResources(Td2dRenderTarget target)
             }
 
             string translated = _functionTranslator.TranslateFunction(function, body.Behavior);
+            // These three Delphi entry points alias mutable AnsiString storage as raw bytes.
+            // Keep the published signatures and cross into managed text after binary decoding.
+            if (input.Unit.Name.Equals("furqLoader", StringComparison.OrdinalIgnoreCase) &&
+                function.Parameters.Count == 1 && function.Parameters[0].Type.Equals("TStream", StringComparison.OrdinalIgnoreCase) &&
+                function.Name is "FURQLoadQST" or "FURQLoadQS1" or "FURQLoadQS2")
+            {
+                string signature = translated.Split('\n')[0].TrimEnd();
+                translated = $"{signature} => global::FireURQ.Runtime.QuestStreamReader.{function.Name}({function.Parameters[0].Name});";
+            }
             string modifier = input.Unit.Name.Equals("f2LinkParser", StringComparison.OrdinalIgnoreCase) &&
                 function.Name.Equals("GetLinkRegEx", StringComparison.OrdinalIgnoreCase)
                 ? "private static "

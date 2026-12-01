@@ -17,6 +17,8 @@ namespace FireURQ.Runtime
             this.ownsStream = ownsStream;
         }
 
+        public bool CanSeek => Native.CanSeek;
+
         public long Position
         {
             get => Native.Position;
