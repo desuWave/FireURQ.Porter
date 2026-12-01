@@ -4,6 +4,15 @@ namespace FireURQ.Runtime;
 
 internal static class DelphiText
 {
+    public static void MoveAscii(string source, ref string target, int index, int count)
+    {
+        if (count <= 0)
+            return;
+        int offset = checked(index - 1);
+        target = string.Concat(target.AsSpan(0, offset), source.AsSpan(0, count),
+            target.AsSpan(checked(offset + count)));
+    }
+
     public static int AnsiCompareText(string? left, string? right) =>
         string.Compare(left ?? string.Empty, right ?? string.Empty,
             StringComparison.CurrentCultureIgnoreCase);

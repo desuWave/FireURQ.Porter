@@ -2934,6 +2934,21 @@ private string TranslateCall(
 
         ExpressionParser.ExpressionNode source = expression.Children[1];
         ExpressionParser.ExpressionNode destinationMove = expression.Children[2];
+        // In single-byte Delphi strings an ASCII literal can be copied without a native pointer.
+        if (source.Kind == ExpressionParser.ExpressionKind.Dereference && source.Children.Count == 1 &&
+            source.Children[0] is { Kind: ExpressionParser.ExpressionKind.Call } characterPointer && characterPointer.Children.Count == 2 &&
+            characterPointer.Children[0].Text.Equals("PChar", StringComparison.OrdinalIgnoreCase) &&
+            characterPointer.Children[1] is { Kind: ExpressionParser.ExpressionKind.Literal } literal &&
+            literal.Text.StartsWith("'", StringComparison.Ordinal) && literal.Text.All(char.IsAscii) &&
+            destinationMove.Kind == ExpressionParser.ExpressionKind.IndexAccess && destinationMove.Children.Count == 2 &&
+            destinationMove.Children[0] is { Kind: ExpressionParser.ExpressionKind.Identifier } textVariable &&
+            MapType(ResolveExpressionType(textVariable)) == "string" && IsRuntimeIdentifier("PChar", 1))
+        {
+            string targetText = TranslateExpression(textVariable);
+            string start = TranslateValueOperand(destinationMove.Children[1], out _);
+            string bytes = TranslateValueOperand(expression.Children[3], out _);
+            return $"global::FireURQ.Runtime.DelphiText.MoveAscii({TranslateLiteral(literal.Text)}, ref {targetText}, {start}, checked((int)({bytes})))";
+        }
         string sourceType = MapType(ResolveExpressionType(source) ?? ResolveUnaryMemberType(source)?.ResolvedName);
         if (sourceType.EndsWith("[]", StringComparison.Ordinal) &&
             destinationMove.Kind == ExpressionParser.ExpressionKind.IndexAccess && destinationMove.Children.Count == 2 &&
