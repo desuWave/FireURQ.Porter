@@ -188,7 +188,8 @@ internal static class SimpleXmlBinaryEncoding
     private static readonly Lazy<Encoding> CodePage = new(() =>
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-        uint codePage = GetACP();
+        // Standalone targets Russian FireURQ data when running outside Windows.
+        uint codePage = OperatingSystem.IsWindows() ? GetACP() : 1251u;
         if (codePage == 0)
             throw new Win32Exception("Could not determine the Windows ANSI code page.");
         return Encoding.GetEncoding((int)codePage);

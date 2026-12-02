@@ -29,6 +29,41 @@ if (SimpleXmlVariantBinary.Read(adjacent.ReadExactly).TypeCode != 11 ||
     throw new InvalidDataException("Reading a value consumed bytes of its neighbor.");
 
 #if TEST_MANAGED_VARIANT
+var cp1251 = System.Text.CodePagesEncodingProvider.Instance.GetEncoding(1251)!;
+string[] names = Array.Empty<string>();
+int[][] buckets = new int[17][];
+int Name(string text) => SimpleXmlNames.GetID(text, ref names, buckets, cp1251);
+if (Name("") != -1 || Name("А") != 0 || Name("С") != 1 || Name("А") != 0 ||
+    Name("а") != 2 || names.Length != 3 || !buckets[192 % 17].AsSpan().SequenceEqual(new[] { 0, 1 }))
+    throw new InvalidDataException("A collision, case difference or repeated name changed a SimpleXML ID.");
+
+var writer = TStrXmlWriter.Create(1, 64);
+writer.WriteLongint(names.Length);
+foreach (string name in names) writer.WriteXmlString(name);
+writer.WriteLongint(buckets.Length);
+writer.WriteLongint(Array.FindAll(buckets, bucket => bucket != null).Length);
+for (int i = 0; i < buckets.Length; i++)
+{
+    if (buckets[i] == null) continue;
+    writer.WriteLongint(i);
+    writer.WriteLongint(buckets[i].Length);
+    writer.WriteNameIndexes(buckets[i]);
+}
+var reader = TStrXmlReader.Create(writer.FData);
+names = new string[reader.ReadLongint()];
+for (int i = 0; i < names.Length; i++) names[i] = reader.ReadXmlString();
+buckets = new int[reader.ReadLongint()][];
+int occupied = reader.ReadLongint();
+for (int i = 0; i < occupied; i++)
+{
+    int slot = reader.ReadLongint();
+    buckets[slot] = new int[reader.ReadLongint()];
+    reader.ReadNameIndexes(buckets[slot]);
+}
+if (Name("С") != 1 || Name("Б") != 3 || Name("Б") != 3)
+    throw new InvalidDataException("Restoring name indexes changed subsequent lookup or insertion.");
+Console.WriteLine("SimpleXML name collision, case and restored bucket checks passed.");
+
 var ansi = System.Text.Encoding.Latin1;
 foreach (var (type, text) in new (ushort, string)[] { (256, "810001E9"), (8, "08011604"), (11, "0B0100") })
 {
@@ -53,7 +88,6 @@ SimpleXmlVariantValue.Write(fresh.Write, (Variant)"\u00E9", ansi);
 if (!fresh.ToArray().AsSpan().SequenceEqual(Convert.FromHexString("810001E9")))
     throw new InvalidDataException("A new ANSI value used the wrong encoding.");
 
-if (OperatingSystem.IsWindows())
 {
     var xmlWriter = TStrXmlWriter.Create(1, 65536);
     xmlWriter.WriteXmlString("\u0416");

@@ -60,6 +60,11 @@ jobs:
           DOTNET_ROLL_FORWARD: LatestMajor
         run: dotnet run -c Release --project Tools/ExtendedArithmeticRegression/ExtendedArithmeticRegression.csproj
 
+      - name: Verify SimpleXML names and binary I/O
+        env:
+          DOTNET_ROLL_FORWARD: LatestMajor
+        run: dotnet run -c Release --project Tools/SimpleXmlBinaryFixture -p:VariantRuntimeSource="$GITHUB_WORKSPACE/.fireurq-work/translation-output/__runtime/Variant.cs"
+
       - name: Verify native buffer access
         env:
           DOTNET_ROLL_FORWARD: LatestMajor

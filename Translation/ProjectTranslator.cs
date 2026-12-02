@@ -713,6 +713,13 @@ static void ReleaseTargetResources(Td2dRenderTarget target)
                     function, group.Key, input.SemanticModel);
                 string translated = _functionTranslator.TranslateFunction(
                     function, body.Behavior, manageDestructorLifetime: true, ownerClass: group.Key);
+                if (input.Unit.Name.Equals("SimpleXML", StringComparison.OrdinalIgnoreCase) &&
+                    group.Key == "TXmlNameTable" && function.Name == "GetID" && function.Parameters.Count == 1)
+                {
+                    // The Pascal pointer aliases a resizable array slot in FHashTable.
+                    translated = translated.Split('\n')[0].TrimEnd() +
+                        " => SimpleXmlNames.GetID(aName, ref FNames, FHashTable, SimpleXmlBinaryEncoding.Ansi);";
+                }
                 if (input.Unit.Name.Equals("d2dZipPack", StringComparison.OrdinalIgnoreCase) && group.Key == "Td2dZipPack")
                 {
                     string? expression = function.Name switch

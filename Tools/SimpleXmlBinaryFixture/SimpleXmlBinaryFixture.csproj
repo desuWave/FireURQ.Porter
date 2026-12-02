@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../Standalone/FireURQ/src/Runtime/SimpleXmlVariantBinary.cs" />
+    <Compile Include="../../Standalone/FireURQ/src/Runtime/SimpleXmlNames.cs" />
   </ItemGroup>
   <PropertyGroup Condition="'$(VariantRuntimeSource)' != ''">
     <DefineConstants>$(DefineConstants);TEST_MANAGED_VARIANT</DefineConstants>
