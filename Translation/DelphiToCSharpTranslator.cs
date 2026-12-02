@@ -30,7 +30,12 @@ public sealed class DelphiToCSharpTranslator
         string.Equals(_unitName, "d2dCore", StringComparison.OrdinalIgnoreCase) &&
         string.Equals(type?.Trim(), "Pd2dRenderTarget", StringComparison.OrdinalIgnoreCase)
             ? "Td2dRenderTarget"
+            : IsXmlAttributePointer(type) ? "global::FireURQ.Runtime.XmlAttributeCursor"
             : CSharpTypeMapper.Map(type, _resolver, _unitName);
+
+    private bool IsXmlAttributePointer(string? declared) =>
+        string.Equals(_unitName, "SimpleXML", StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(declared, "PXmlAttrData", StringComparison.OrdinalIgnoreCase);
 
     private FunctionTypeContext? _currentTypeContext;
 
@@ -1608,6 +1613,10 @@ public sealed class DelphiToCSharpTranslator
             ExpressionParser.ExpressionKind.AddressOf =>
                 TranslateAddressOf(expression),
 
+            ExpressionParser.ExpressionKind.Dereference when expression.Children.Count == 1 &&
+                IsXmlAttributePointer(ResolveExpressionType(expression.Children[0])) =>
+                TranslateExpression(expression.Children[0]) + ".Current",
+
             ExpressionParser.ExpressionKind.Dereference when ScalarPointee(expression) is { } scalar =>
                 $"global::FireURQ.Runtime.DelphiSystem.Dereference<{MapType(scalar)}>({TranslateExpression(expression.Children[0])})",
 
@@ -1769,6 +1778,14 @@ public sealed class DelphiToCSharpTranslator
             return character;
 
         string mappedExpected = MapType(expectedType);
+        if (mappedExpected is "bool" or "int" &&
+            value is { Kind: ExpressionParser.ExpressionKind.MemberAccess } attribute && attribute.Children.Count == 2 &&
+            attribute.Children[1].Text.Equals("Value", StringComparison.OrdinalIgnoreCase) &&
+            IsXmlAttributePointer(ResolveExpressionType(attribute.Children[0])))
+        {
+            string method = mappedExpected == "bool" ? "AsBoolean" : "AsInteger";
+            return $"global::FireURQ.Runtime.SimpleXmlVariantValue.{method}({TranslateExpression(value)})";
+        }
         if (mappedExpected is "IntPtr" or "UIntPtr" && IsNilLiteral(value))
             return mappedExpected + ".Zero";
         if (mappedExpected is "string" or "AnsiString")
@@ -2307,6 +2324,8 @@ public sealed class DelphiToCSharpTranslator
             receiver = field.ResolvedName;
             receiverUnit = field.DeclaringUnitName ?? _unitName;
         }
+        if (IsXmlAttributePointer(receiver))
+            return $"{target}.Current.{member}";
         if (receiver is not null && _resolver is not null)
         {
             TypeResolution receiverResolution = _resolver.Resolve(receiver, receiverUnit);
@@ -4606,6 +4625,12 @@ private string TranslateAddressOf(ExpressionParser.ExpressionNode expression)
 {
     if (expression.Children.Count == 0)
         return "default /* TODO: Delphi address-of operand missing */";
+
+    if (_unitName?.Equals("SimpleXML", StringComparison.OrdinalIgnoreCase) == true &&
+        _currentTypeContext?.OwnerClass == "TXmlNode" &&
+        expression.Children[0] is { Kind: ExpressionParser.ExpressionKind.IndexAccess } slot &&
+        slot.Children.Count == 2 && slot.Children[0].Text.Equals("FAttrs", StringComparison.OrdinalIgnoreCase))
+        return $"global::FireURQ.Runtime.XmlAttributeCursor.At(FAttrs, {TranslateExpression(slot.Children[1])})";
 
     // Delphi address-of has no general safe C# equivalent. Preserve the operand
     // and flag pointer/API adaptation rather than emitting a bare '@'.

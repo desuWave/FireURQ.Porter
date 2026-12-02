@@ -14,3 +14,32 @@ writeFileSync(output, [
     'public partial class TXmlSource {', ...methods, '}',
     'internal static class SimpleXMLModule { internal const string SSimpleXmlError17 = "Expected %s", SimpleXmlError22 = "Expected %s"; }'
 ].join('\n'));
+
+// Include the generated leaf-node attribute methods and the actual attribute layout.
+// The child-list boundary fails loudly if this leaf-only probe reaches it.
+const nodeBody = unit.match(/^public partial class TXmlNode\n\{[\s\S]*?^\}/m)?.[0];
+const record = unit.match(/^public struct TXmlAttrData\n\{[\s\S]*?^\}/m)?.[0];
+if (!nodeBody || !record) throw Error('Missing XML node or attribute layout');
+const signatures = [
+    'FindAttrData(int', 'SetVarAttr(int', 'RemoveAttr(int', 'RemoveAllAttrs()',
+    'GetBoolAttr(int', 'GetIntAttr(int', 'GetVarAttr(int', 'LoadBinXml(', 'SaveBinXml('
+];
+const nodeMethods = nodeBody.match(/^    (?:internal|protected internal) [^\n]+\n    \{[\s\S]*?^    \}/gm);
+const selected = signatures.map(signature => {
+    const method = nodeMethods.find(text => text.split('\n')[0].includes(' ' + signature));
+    if (!method) throw Error('Missing attribute method ' + signature);
+    return method;
+});
+const fields = ['FAttrCount', 'FAttrs'].map(name => {
+    const field = unit.match(new RegExp('^    internal [^\\n;]+ ' + name + ';$', 'm'));
+    if (!field) throw Error('Missing attribute field ' + name);
+    return field[0];
+});
+writeFileSync(output, [
+    '', record, 'public class AttributeNodeProbe {', ...fields, ...selected,
+    'internal ChildListProbe FChilds; internal object FNames;',
+    'internal ChildListProbe GetChilds() => throw new InvalidOperationException();', '}',
+    'internal class ChildListProbe { internal int FCount;',
+    'internal void LoadBinXml(TBinXmlReader reader, int count, object names) => throw new InvalidOperationException();',
+    'internal void SaveBinXml(TBinXmlWriter writer) => throw new InvalidOperationException(); }'
+].join('\n'), { flag: 'a' });

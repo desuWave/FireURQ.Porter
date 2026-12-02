@@ -25,7 +25,7 @@
   </PropertyGroup>
   <ItemGroup Condition="'$(XmlSourceProbe)' != ''">
     <Compile Include="$(XmlSourceProbe)" />
-    <Compile Include="../../Standalone/FireURQ/src/Runtime/SimpleXmlTextSource.cs;../../Standalone/FireURQ/src/Runtime/DelphiSystem.cs;../../Standalone/FireURQ/src/Runtime/DelphiText.cs" />
+    <Compile Include="../../Standalone/FireURQ/src/Runtime/SimpleXmlTextSource.cs;../../Standalone/FireURQ/src/Runtime/XmlAttributeCursor.cs;../../Standalone/FireURQ/src/Runtime/DelphiSystem.cs;../../Standalone/FireURQ/src/Runtime/DelphiText.cs" />
     <Compile Include="$([System.IO.Path]::GetDirectoryName('$(VariantRuntimeSource)'))/AnsiStrings.cs" />
   </ItemGroup>
 </Project>

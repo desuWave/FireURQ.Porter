@@ -110,6 +110,29 @@ Console.WriteLine("SimpleXML managed Variant checks passed.");
 #endif
 
 #if TEST_XML_SOURCE
+var attrs = new AttributeNodeProbe();
+attrs.RemoveAttr(99);
+string firstValue = SimpleXmlBinaryEncoding.Ansi.GetString(new byte[] { 0xCF, 0xF0, 0xE8 });
+attrs.SetVarAttr(5, firstValue);
+attrs.SetVarAttr(7, false);
+attrs.SetVarAttr(9, -123);
+attrs.SetVarAttr(11, true);
+attrs.SetVarAttr(9, 42);
+attrs.RemoveAttr(7);
+attrs.RemoveAttr(7);
+if (attrs.FAttrCount != 3 || attrs.FAttrs[1].NameID != 9 || attrs.GetIntAttr(9) != 42 ||
+    !attrs.GetBoolAttr(11) || attrs.GetIntAttr(7, -7) != -7)
+    throw new InvalidDataException("Updating or shifting attributes changed IDs or values.");
+var attributesWriter = TStrXmlWriter.Create(0, 128);
+attrs.SaveBinXml(attributesWriter);
+var loadedAttrs = new AttributeNodeProbe();
+loadedAttrs.LoadBinXml(TStrXmlReader.Create(attributesWriter.FData));
+if (loadedAttrs.FAttrCount != 3 || loadedAttrs.GetIntAttr(9) != 42 || !loadedAttrs.GetBoolAttr(11) ||
+    (string)loadedAttrs.GetVarAttr(5, Variant.Null) != firstValue)
+    throw new InvalidDataException("Binary attributes changed during round trip.");
+loadedAttrs.RemoveAllAttrs();
+if (loadedAttrs.FindAttrData(9) != null) throw new InvalidDataException("Removed attribute still visible.");
+Console.WriteLine("Generated attribute update, removal, order, typed lookup and binary round trip passed.");
 var sampleChar = SimpleXmlBinaryEncoding.Ansi.GetString(new byte[] { 0xDF })[0];
 var prefix = new string(sampleChar, 192) + "\0";
 foreach (string delimiter in new[] { "?>", "-->", "]]>", "ababac" })

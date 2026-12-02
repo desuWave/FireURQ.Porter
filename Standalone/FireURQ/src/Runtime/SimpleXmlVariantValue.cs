@@ -6,6 +6,15 @@ namespace FireURQ.Runtime;
 
 internal static class SimpleXmlVariantValue
 {
+    internal static bool AsBoolean(Variant value)
+    {
+        if (value.BoxedValue is string text && bool.TryParse(text, out bool flag))
+            return flag;
+        return (double)value != 0;
+    }
+
+    internal static int AsInteger(Variant value) => Convert.ToInt32((double)value);
+
     internal static Variant Read(SimpleXmlVariantBinary.ReadBuffer readExactly, Encoding ansiEncoding)
     {
         var (type, payload) = SimpleXmlVariantBinary.Read(readExactly);
