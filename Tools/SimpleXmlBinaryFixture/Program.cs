@@ -111,6 +111,11 @@ Console.WriteLine("SimpleXML managed Variant checks passed.");
 
 #if TEST_XML_SOURCE
 Base64Checks.Run();
+if (SimpleXMLModule.GetIndentStr() != "") throw new InvalidDataException("Indented the root level.");
+SimpleXMLModule.FGetXMLIntend = 3;
+if (SimpleXMLModule.GetIndentStr() != "\t\t\t") throw new InvalidDataException("Lost default XML indentation.");
+SimpleXMLModule.DefaultIndentText = " .";
+if (SimpleXMLModule.GetIndentStr() != " . . .") throw new InvalidDataException("Lost custom XML indentation.");
 var attrs = new AttributeNodeProbe();
 attrs.RemoveAttr(99);
 string firstValue = SimpleXmlBinaryEncoding.Ansi.GetString(new byte[] { 0xCF, 0xF0, 0xE8 });
@@ -160,6 +165,39 @@ foreach (string delimiter in new[] { "?>", "-->", "]]>", "ababac" })
         memory.Free();
     }
 }
+foreach (bool streamInput in new[] { false, true })
+{
+    string input = "00065;04Af;2147483647;FFFFFFFF;2147483648;100000000;!";
+    var stream = new TMemoryStream();
+    byte[] bytes = System.Text.Encoding.ASCII.GetBytes(input);
+    stream.Write(bytes, bytes.Length);
+    stream.Position = 0;
+    TXmlSource source = streamInput ? TXmlStmSource.Create(stream, 32) : TXmlStrSource.Create(input);
+    source.NewToken();
+    source.AppendTokenChar('z');
+    foreach (var (hex, expected) in new[] { (false, 65), (true, 0x04AF), (false, int.MaxValue), (true, -1) })
+    {
+        int actual = hex ? source.ExpectHexInteger() : source.ExpectDecimalInteger();
+        if (actual != expected) throw new InvalidDataException("XML numeric token changed value.");
+        source.ExpectText(";");
+    }
+    foreach (bool hex in new[] { false, true, false })
+    {
+        try
+        {
+            if (hex) source.ExpectHexInteger(); else source.ExpectDecimalInteger();
+            throw new InvalidDataException("Accepted an overflowing or empty XML integer.");
+        }
+        catch (FormatException) { }
+        if (source.CurChar == ';') source.ExpectText(";");
+    }
+    source.ExpectText("!");
+    if (!source.EOF() || source.AcceptToken() != "z")
+        throw new InvalidDataException("XML integer parser lost the delimiter or parent token.");
+    source.Destroy();
+    stream.Free();
+}
+Console.WriteLine("SimpleXML decimal and hexadecimal tokens passed for both input sources.");
 var truncated = TXmlStrSource.Create("незакрытый --");
 truncated.NewToken();
 truncated.AppendTokenChar('x');

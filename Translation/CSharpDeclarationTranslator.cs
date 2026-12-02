@@ -105,8 +105,11 @@ public sealed class CSharpDeclarationTranslator
 
         foreach (SemanticVariable variable in unit.Variables)
         {
+            // SimpleXML declares this mutable formatting option with Delphi's ^I initializer.
+            string initializer = unit.Name.Equals("SimpleXML", StringComparison.OrdinalIgnoreCase) &&
+                variable.Name == "DefaultIndentText" ? " = \"\\t\"" : "";
             builder.AppendLine(
-                $"public static {(variable.ProcedureType is null ? MapType(variable.Type) : variable.Name + "Delegate")} {variable.Name};");
+                $"public static {(variable.ProcedureType is null ? MapType(variable.Type) : variable.Name + "Delegate")} {variable.Name}{initializer};");
         }
 
         if (unit.Variables.Count > 0)

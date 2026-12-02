@@ -652,6 +652,9 @@ static void ReleaseTargetResources(Td2dRenderTarget target)
             }
             if (input.Unit.Name.Equals("SimpleXML", StringComparison.OrdinalIgnoreCase))
             {
+                if (function.Name == "GetIndentStr")
+                    translated = translated.Split('\n')[0].TrimEnd() +
+                        " => string.Concat(Enumerable.Repeat(DefaultIndentText, FGetXMLIntend));";
                 string? codec = function.Name switch
                 {
                     "BinToBase64" => "Encode(aBin, aSize, aMaxLineLength)",
@@ -708,7 +711,7 @@ static void ReleaseTargetResources(Td2dRenderTarget target)
                 }
 
                 if (input.Unit.Name.Equals("SimpleXML", StringComparison.OrdinalIgnoreCase) && group.Key == "TXmlSource" &&
-                    function.Name is "AcceptToken" or "ExpectText" or "ParseTo")
+                    function.Name is "AcceptToken" or "ExpectText" or "ParseTo" or "ExpectDecimalInteger" or "ExpectHexInteger")
                     continue; // Managed text and delimiter operations in SimpleXmlTextSource.
 
                 // Route base-typed Windows context output to the text buffer.
@@ -731,6 +734,9 @@ static void ReleaseTargetResources(Td2dRenderTarget target)
                     function, group.Key, input.SemanticModel);
                 string translated = _functionTranslator.TranslateFunction(
                     function, body.Behavior, manageDestructorLifetime: true, ownerClass: group.Key);
+                if (input.Unit.Name.Equals("SimpleXML", StringComparison.OrdinalIgnoreCase) &&
+                    group.Key == "TXmlDocument" && function.Name == "Get_XML")
+                    translated = translated.Split('\n')[0].TrimEnd() + " => GetChilds().Get_XML();";
                 if (input.Unit.Name.Equals("SimpleXML", StringComparison.OrdinalIgnoreCase) &&
                     group.Key == "TXmlNameTable" && function.Name == "GetID" && function.Parameters.Count == 1)
                 {

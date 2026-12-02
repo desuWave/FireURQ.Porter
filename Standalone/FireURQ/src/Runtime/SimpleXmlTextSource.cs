@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using FireURQ.Runtime;
 using static SimpleXMLModule;
@@ -27,6 +28,28 @@ public partial class TXmlSource
         string value = FToken.ToString();
         DropToken();
         return value;
+    }
+
+    public int ExpectDecimalInteger() => ReadInteger(false);
+    public int ExpectHexInteger() => ReadInteger(true);
+
+    private int ReadInteger(bool hex)
+    {
+        NewToken();
+        try
+        {
+            while (hex ? char.IsAsciiHexDigit(CurChar) : char.IsAsciiDigit(CurChar))
+            {
+                AppendTokenChar(CurChar);
+                Next();
+            }
+
+            var style = hex ? NumberStyles.AllowHexSpecifier : NumberStyles.None;
+            if (int.TryParse(FToken.ToString(), style, CultureInfo.InvariantCulture, out int value))
+                return value;
+            throw new FormatException(hex ? SSimpleXmlError13 : SSimpleXmlError12);
+        }
+        finally { DropToken(); }
     }
 
     public void ExpectText(string text)

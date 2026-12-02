@@ -10,11 +10,13 @@ const methods = ['Create', 'NewToken', 'DropToken', 'AppendTokenChar', 'AppendTo
     return method[0];
 });
 const codecs = unit.match(/^    public static (?:string|void) (?:BinToBase64|Base64ToBin|OctetToChars|CharsToOctet)\([^\n]+ => [^\n]+;$/gm);
+const indent = unit.match(/^    public static (?:string DefaultIndentText|int FGetXMLIntend|string GetIndentStr\(\)).*;$/gm);
+if (indent?.length !== 3) throw Error('Missing generated XML indentation members');
 if (codecs?.length !== 4) throw Error('Missing generated Base64 methods');
 writeFileSync(output, [
     'using FireURQ.Runtime;', 'using static FireURQ.Runtime.DelphiSystem;', parts[0],
     'public partial class TXmlSource {', ...methods, '}',
-    'internal static class SimpleXMLModule { internal const string SSimpleXmlError17 = "Expected %s", SimpleXmlError22 = "Expected %s";', ...codecs, '}'
+    'internal static class SimpleXMLModule { internal const string SSimpleXmlError12 = "Decimal integer expected", SSimpleXmlError13 = "Hex integer expected", SSimpleXmlError17 = "Expected %s", SimpleXmlError22 = "Expected %s";', ...codecs, ...indent, '}'
 ].join('\n'));
 
 // Include the generated leaf-node attribute methods and the actual attribute layout.
