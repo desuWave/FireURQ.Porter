@@ -19,4 +19,13 @@
     <Compile Include="../../Standalone/FireURQ/src/Runtime/SimpleXmlBinaryIO.cs" />
     <Compile Include="../../Standalone/FireURQ/src/Runtime/SimpleXmlVariantValue.cs" />
   </ItemGroup>
+  <PropertyGroup Condition="'$(XmlSourceProbe)' != ''">
+    <DefineConstants>$(DefineConstants);TEST_XML_SOURCE</DefineConstants>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(XmlSourceProbe)' != ''">
+    <Compile Include="$(XmlSourceProbe)" />
+    <Compile Include="../../Standalone/FireURQ/src/Runtime/SimpleXmlTextSource.cs;../../Standalone/FireURQ/src/Runtime/DelphiSystem.cs;../../Standalone/FireURQ/src/Runtime/DelphiText.cs" />
+    <Compile Include="$([System.IO.Path]::GetDirectoryName('$(VariantRuntimeSource)'))/AnsiStrings.cs" />
+  </ItemGroup>
 </Project>

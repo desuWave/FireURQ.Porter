@@ -352,6 +352,7 @@ public sealed class ProjectTranslator
          className.Equals("Td2dGIFSprite", StringComparison.OrdinalIgnoreCase)) ||
         (unitName.Equals("SimpleXML", StringComparison.OrdinalIgnoreCase) &&
          className.ToUpperInvariant() is
+             "TXMLTOKEN" or "TXMLSTRSOURCE" or "TXMLSTMSOURCE" or
              "TBINXMLREADER" or "TSTMXMLREADER" or "TSTRXMLREADER" or
              "TBINXMLWRITER" or "TSTMXMLWRITER" or "TSTRXMLWRITER");
 
@@ -692,6 +693,10 @@ static void ReleaseTargetResources(Td2dRenderTarget target)
                     builder.AppendLine();
                     continue;
                 }
+
+                if (input.Unit.Name.Equals("SimpleXML", StringComparison.OrdinalIgnoreCase) && group.Key == "TXmlSource" &&
+                    function.Name is "AcceptToken" or "ExpectText" or "ParseTo")
+                    continue; // Managed text and delimiter operations in SimpleXmlTextSource.
 
                 // Route base-typed Windows context output to the text buffer.
                 if (input.SemanticModel.Name.Equals("furqContext", StringComparison.OrdinalIgnoreCase) &&

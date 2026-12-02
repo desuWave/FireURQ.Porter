@@ -1530,7 +1530,9 @@ public sealed class DelphiToCSharpTranslator
         string.Equals(_unitName, "SimpleXML", StringComparison.OrdinalIgnoreCase) &&
         expression.Kind == ExpressionParser.ExpressionKind.MemberAccess &&
         expression.Children.Count == 2 &&
-        ((expression.Children[0].Text.Equals("aReader", StringComparison.OrdinalIgnoreCase) &&
+        ((expression.Children[0].Text.Equals("TXmlToken", StringComparison.OrdinalIgnoreCase) &&
+          expression.Children[1].Text.Equals("Create", StringComparison.OrdinalIgnoreCase)) ||
+         (expression.Children[0].Text.Equals("aReader", StringComparison.OrdinalIgnoreCase) &&
           expression.Children[1].Text.ToUpperInvariant() is
               "READLONGINT" or "READXMLSTRING" or "READANSISTRING" or "READWIDESTRING") ||
          (expression.Children[0].Text.Equals("aWriter", StringComparison.OrdinalIgnoreCase) &&
@@ -2908,6 +2910,15 @@ private string TranslateCall(
             if (IsNilLiteral(expression.Children[i + 1])) windowArguments[i] = "global::System.IntPtr.Zero";
         return $"global::FireURQ.Runtime.DelphiWindows.CreateWindowEx({string.Join(", ", windowArguments)})";
     }
+
+    // The SimpleXML closing tag comes from the name table as managed text.
+    if (_unitName?.Equals("SimpleXML", StringComparison.OrdinalIgnoreCase) == true &&
+        expression.Children.Count == 2 && expression.Children[0].Text.Equals("PXmlChar", StringComparison.OrdinalIgnoreCase) &&
+        expression.Children[1] is { Kind: ExpressionParser.ExpressionKind.Call } lookup &&
+        lookup.Children[0] is { Kind: ExpressionParser.ExpressionKind.MemberAccess } getter &&
+        getter.Children[1].Text.Equals("GetName", StringComparison.OrdinalIgnoreCase) &&
+        MapType(ResolveExpressionType(lookup)) == "string")
+        return TranslateExpression(lookup);
 
     // The Delphi PChar cast borrows the command string for this call only.
     if (expression.Children.Count == 5 && _unitName is not null && _resolver is not null &&

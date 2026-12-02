@@ -17,6 +17,10 @@ namespace FireURQ.Runtime
             this.ownsStream = ownsStream;
         }
 
+        internal global::System.IO.StreamReader OpenTextReader(global::System.Text.Encoding encoding, int bufferSize) =>
+            new global::System.IO.StreamReader(Native, encoding, detectEncodingFromByteOrderMarks: false,
+                bufferSize: bufferSize, leaveOpen: true);
+
         public bool CanSeek => Native.CanSeek;
 
         public long Position

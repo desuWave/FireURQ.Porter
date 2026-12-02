@@ -109,6 +109,58 @@ if (!fresh.ToArray().AsSpan().SequenceEqual(Convert.FromHexString("810001E9")))
 Console.WriteLine("SimpleXML managed Variant checks passed.");
 #endif
 
+#if TEST_XML_SOURCE
+var sampleChar = SimpleXmlBinaryEncoding.Ansi.GetString(new byte[] { 0xDF })[0];
+var prefix = new string(sampleChar, 192) + "\0";
+foreach (string delimiter in new[] { "?>", "-->", "]]>", "ababac" })
+{
+    string body = prefix + delimiter[..^1] + "X" + delimiter[..^1];
+    string input = body + delimiter + "tail";
+    int stop = input.IndexOf(delimiter, StringComparison.Ordinal);
+    foreach (bool useStream in new[] { false, true })
+    {
+        // Start after an unrelated byte and split long tokens across refills.
+        var memory = new FireURQ.Runtime.TMemoryStream();
+        var bytes = SimpleXmlBinaryEncoding.Ansi.GetBytes("!" + input);
+        memory.Write(bytes, bytes.Length);
+        memory.Position = 1;
+        TXmlSource source = useStream ? TXmlStmSource.Create(memory, 32) : TXmlStrSource.Create(input);
+        source.NewToken();
+        source.AppendTokenChar('z');
+        if (source.ParseTo(delimiter) != input[..stop] || source.AcceptToken() != "z")
+            throw new Exception("Lost text, delimiter overlap, or outer token.");
+        source.ExpectText(input[(stop + delimiter.Length)..]);
+        if (!source.EOF() || source.Next()) throw new Exception("Incorrect final cursor.");
+        source.Destroy();
+        memory.Position = 0;
+        memory.Free();
+    }
+}
+var truncated = TXmlStrSource.Create("незакрытый --");
+truncated.NewToken();
+truncated.AppendTokenChar('x');
+try { truncated.ParseTo("-->"); throw new InvalidOperationException("Accepted missing delimiter"); }
+catch (Exception error) when (error.Message == "Expected -->") { }
+if (truncated.AcceptToken() != "x") throw new Exception("Failed parse lost its parent token.");
+truncated.NewToken();
+unsafe
+{
+    byte[] left = { 65, 0, 255 };
+    byte[] right = { 65, 0, 7 };
+    fixed (byte* a = left, b = right)
+    {
+        truncated.AppendTokenText((IntPtr)a, 3);
+        if (DelphiText.StrLComp((IntPtr)a, (IntPtr)b, 3) != 0 ||
+            DelphiText.StrLComp((IntPtr)(a + 2), (IntPtr)(b + 2), 1) <= 0 ||
+            DelphiText.StrLComp(IntPtr.Zero, IntPtr.Zero, 0) != 0)
+            throw new Exception("Incorrect ANSI prefix comparison.");
+    }
+    if (truncated.AcceptToken() != SimpleXmlBinaryEncoding.Ansi.GetString(left))
+        throw new Exception("Counted token append stopped at NUL.");
+}
+truncated.Free();
+Console.WriteLine("SimpleXML string and stream token stack, delimiter overlap and EOF checks passed.");
+#endif
 Console.WriteLine("SimpleXML variant wire checks passed.");
 
 static void Check(ushort type, byte[] payload, byte[] wire)

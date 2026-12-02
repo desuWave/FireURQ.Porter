@@ -13,6 +13,19 @@ internal static class DelphiText
             target.AsSpan(checked(offset + count)));
     }
 
+    // StrLComp compares unsigned ANSI bytes until a mismatch, NUL or the bound.
+    public static unsafe int StrLComp(IntPtr left, IntPtr right, int count)
+    {
+        byte* a = (byte*)left;
+        byte* b = (byte*)right;
+        for (int i = 0; i < count; i++)
+        {
+            int difference = a[i] - b[i];
+            if (difference != 0 || a[i] == 0) return difference;
+        }
+        return 0;
+    }
+
     public static int AnsiCompareText(string? left, string? right) =>
         string.Compare(left ?? string.Empty, right ?? string.Empty,
             StringComparison.CurrentCultureIgnoreCase);
