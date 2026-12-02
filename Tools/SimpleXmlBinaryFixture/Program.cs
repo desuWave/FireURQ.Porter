@@ -110,6 +110,7 @@ Console.WriteLine("SimpleXML managed Variant checks passed.");
 #endif
 
 #if TEST_XML_SOURCE
+Base64Checks.Run();
 var attrs = new AttributeNodeProbe();
 attrs.RemoveAttr(99);
 string firstValue = SimpleXmlBinaryEncoding.Ansi.GetString(new byte[] { 0xCF, 0xF0, 0xE8 });

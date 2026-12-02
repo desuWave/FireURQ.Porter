@@ -2930,6 +2930,25 @@ private string TranslateCall(
         return $"global::FireURQ.Runtime.DelphiWindows.CreateWindowEx({string.Join(", ", windowArguments)})";
     }
 
+    // A Delphi font embeds its PNG in an ANSI binary string. Borrow a native
+    // pointer only for the synchronous texture creation call.
+    if (_unitName?.Equals("d2dFont", StringComparison.OrdinalIgnoreCase) == true &&
+        expression.Children.Count == 3 && expression.Children[0] is { Kind: ExpressionParser.ExpressionKind.MemberAccess } fontTexture &&
+        fontTexture.Children[1].Text.Equals("Texture_FromMemory", StringComparison.OrdinalIgnoreCase) &&
+        expression.Children[1] is { Kind: ExpressionParser.ExpressionKind.AddressOf } addressOfPng &&
+        addressOfPng.Children[0] is { Kind: ExpressionParser.ExpressionKind.IndexAccess } firstByte &&
+        firstByte.Children[0].Text.Equals("l_PNGData", StringComparison.OrdinalIgnoreCase) && firstByte.Children[1].Text == "1" &&
+        expression.Children[2] is { Kind: ExpressionParser.ExpressionKind.Call } lengthOfPng &&
+        lengthOfPng.Children.Count == 2 && lengthOfPng.Children[0].Text.Equals("Length", StringComparison.OrdinalIgnoreCase) &&
+        lengthOfPng.Children[1].Text.Equals(firstByte.Children[0].Text, StringComparison.OrdinalIgnoreCase))
+        return $"global::FireURQ.Runtime.SimpleXmlBase64.WithBinaryBytes({TranslateExpression(firstByte.Children[0])}, " +
+            $"(data, size) => {TranslateExpression(fontTexture.Children[0])}.Texture_FromMemory(data, size, false))";
+
+    if (_unitName?.Equals("f2FontGen", StringComparison.OrdinalIgnoreCase) == true &&
+        expression.Children.Count == 4 && expression.Children[0].Text.Equals("BinToBase64", StringComparison.OrdinalIgnoreCase))
+        return $"BinToBase64({TranslateExpression(expression.Children[1])}, checked((int)({TranslateExpression(expression.Children[2])})), " +
+            $"{TranslateExpression(expression.Children[3])})";
+
     // The SimpleXML closing tag comes from the name table as managed text.
     if (_unitName?.Equals("SimpleXML", StringComparison.OrdinalIgnoreCase) == true &&
         expression.Children.Count == 2 && expression.Children[0].Text.Equals("PXmlChar", StringComparison.OrdinalIgnoreCase) &&

@@ -650,6 +650,19 @@ static void ReleaseTargetResources(Td2dRenderTarget target)
                 string signature = translated.Split('\n')[0].TrimEnd();
                 translated = $"{signature} => global::FireURQ.Runtime.QuestStreamReader.{function.Name}({function.Parameters[0].Name});";
             }
+            if (input.Unit.Name.Equals("SimpleXML", StringComparison.OrdinalIgnoreCase))
+            {
+                string? codec = function.Name switch
+                {
+                    "BinToBase64" => "Encode(aBin, aSize, aMaxLineLength)",
+                    "Base64ToBin" => "Decode(aBase64)",
+                    "OctetToChars" => "EncodeBlock(po, aCount, pc)",
+                    "CharsToOctet" => "DecodeBlock(c, o)",
+                    _ => null
+                };
+                if (codec is not null)
+                    translated = translated.Split('\n')[0].TrimEnd() + " => global::FireURQ.Runtime.SimpleXmlBase64." + codec + ";";
+            }
             if (input.Unit.Name.Equals("d2dZipPack", StringComparison.OrdinalIgnoreCase) && function.Name == "ZipCRC32")
                 translated = translated.Split('\n')[0].TrimEnd() + " => global::FireURQ.Runtime.ZipPackInput.Crc32(aBuffer, aLength);";
             string modifier = input.Unit.Name.Equals("f2LinkParser", StringComparison.OrdinalIgnoreCase) &&

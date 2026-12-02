@@ -9,10 +9,12 @@ const methods = ['Create', 'NewToken', 'DropToken', 'AppendTokenChar', 'AppendTo
     if (!method) throw Error('Missing generated TXmlSource.' + name);
     return method[0];
 });
+const codecs = unit.match(/^    public static (?:string|void) (?:BinToBase64|Base64ToBin|OctetToChars|CharsToOctet)\([^\n]+ => [^\n]+;$/gm);
+if (codecs?.length !== 4) throw Error('Missing generated Base64 methods');
 writeFileSync(output, [
     'using FireURQ.Runtime;', 'using static FireURQ.Runtime.DelphiSystem;', parts[0],
     'public partial class TXmlSource {', ...methods, '}',
-    'internal static class SimpleXMLModule { internal const string SSimpleXmlError17 = "Expected %s", SimpleXmlError22 = "Expected %s"; }'
+    'internal static class SimpleXMLModule { internal const string SSimpleXmlError17 = "Expected %s", SimpleXmlError22 = "Expected %s";', ...codecs, '}'
 ].join('\n'));
 
 // Include the generated leaf-node attribute methods and the actual attribute layout.
