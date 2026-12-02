@@ -4,29 +4,38 @@
     <OutputType>Exe</OutputType>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>enable</Nullable>
+    <StandaloneRuntime>../../Standalone/FireURQ/src/Runtime</StandaloneRuntime>
+    <GeneratedRuntime Condition="'$(VariantRuntimeSource)' != ''">$([System.IO.Path]::GetDirectoryName('$(VariantRuntimeSource)'))</GeneratedRuntime>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../Standalone/FireURQ/src/Runtime/SimpleXmlVariantBinary.cs" />
-    <Compile Include="../../Standalone/FireURQ/src/Runtime/SimpleXmlNames.cs" />
+    <Compile Include="$(StandaloneRuntime)/SimpleXmlVariantBinary.cs" />
+    <Compile Include="$(StandaloneRuntime)/SimpleXmlNames.cs" />
   </ItemGroup>
   <PropertyGroup Condition="'$(VariantRuntimeSource)' != ''">
     <DefineConstants>$(DefineConstants);TEST_MANAGED_VARIANT</DefineConstants>
   </PropertyGroup>
   <ItemGroup Condition="'$(VariantRuntimeSource)' != ''">
     <Compile Include="$(VariantRuntimeSource)" />
-    <Compile Include="$([System.IO.Path]::GetDirectoryName('$(VariantRuntimeSource)'))/TObject.cs" />
-    <Compile Include="$([System.IO.Path]::GetDirectoryName('$(VariantRuntimeSource)'))/Streams.cs" />
-    <Compile Include="../../Standalone/FireURQ/src/Runtime/SimpleXmlBinaryIO.cs" />
-    <Compile Include="../../Standalone/FireURQ/src/Runtime/SimpleXmlVariantValue.cs" />
+    <Compile Include="$(GeneratedRuntime)/TObject.cs" />
+    <Compile Include="$(GeneratedRuntime)/Streams.cs" />
+    <Compile Include="$(StandaloneRuntime)/SimpleXmlBinaryIO.cs" />
+    <Compile Include="$(StandaloneRuntime)/SimpleXmlVariantValue.cs" />
   </ItemGroup>
-  <PropertyGroup Condition="'$(XmlSourceProbe)' != ''">
+  <PropertyGroup Condition="'$(XmlUnitSource)' != ''">
     <DefineConstants>$(DefineConstants);TEST_XML_SOURCE</DefineConstants>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
-  <ItemGroup Condition="'$(XmlSourceProbe)' != ''">
-    <Compile Include="$(XmlSourceProbe)" />
-    <Compile Include="../../Standalone/FireURQ/src/Runtime/SimpleXmlBase64.cs" />
-    <Compile Include="../../Standalone/FireURQ/src/Runtime/SimpleXmlTextSource.cs;../../Standalone/FireURQ/src/Runtime/XmlAttributeCursor.cs;../../Standalone/FireURQ/src/Runtime/DelphiSystem.cs;../../Standalone/FireURQ/src/Runtime/DelphiText.cs" />
-    <Compile Include="$([System.IO.Path]::GetDirectoryName('$(VariantRuntimeSource)'))/AnsiStrings.cs" />
+  <ItemGroup Condition="'$(XmlUnitSource)' != ''">
+    <Compile Include="$(XmlUnitSource)" />
+    <EmbeddedResource Include="$([System.IO.Path]::GetDirectoryName('$(XmlUnitSource)'))/FireURQ.SimpleXML.resources" LogicalName="FireURQ.SimpleXML.resources" />
+    <Compile Include="$(StandaloneRuntime)/TStringStream.cs;$(StandaloneRuntime)/SimpleXmlNodeNames.cs;$(StandaloneRuntime)/DelphiWindows.cs;$(StandaloneRuntime)/DelphiMath.cs" />
+    <Compile Include="$(GeneratedRuntime)/AnsiStrings.cs" />
+    <Compile Include="$(GeneratedRuntime)/Geometry.cs" />
+    <Compile Include="$(GeneratedRuntime)/JclStringLists.cs" />
+    <Compile Include="$(GeneratedRuntime)/Lists.cs" />
+    <Compile Include="$(GeneratedRuntime)/StringListCommon.cs" />
+    <Compile Include="$(GeneratedRuntime)/StringLists.cs" />
+    <Compile Include="$(StandaloneRuntime)/SimpleXmlBase64.cs" />
+    <Compile Include="$(StandaloneRuntime)/SimpleXmlTextSource.cs;$(StandaloneRuntime)/XmlAttributeCursor.cs;$(StandaloneRuntime)/DelphiSystem.cs;$(StandaloneRuntime)/DelphiText.cs" />
   </ItemGroup>
 </Project>

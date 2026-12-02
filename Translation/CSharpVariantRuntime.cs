@@ -157,6 +157,21 @@ namespace FireURQ.Runtime
             value.TypeCode == varNull;
         public static bool VarIsNumeric(Variant value) =>
             value.TypeCode is varInteger or varDouble;
+        public static bool VarSameValue(Variant left, Variant right)
+        {
+            if (left.TypeCode is varNull or varEmpty || right.TypeCode is varNull or varEmpty)
+                return left.TypeCode == right.TypeCode;
+            if (left.BoxedValue is string a && right.BoxedValue is string b)
+                return string.Equals(a, b, global::System.StringComparison.Ordinal);
+            if (left.BoxedValue is byte[] || right.BoxedValue is byte[])
+                return false; // Array variants do not participate in scalar comparison.
+            if (left.BoxedValue is sbyte or byte or short or ushort or int or uint or long or decimal &&
+                right.BoxedValue is sbyte or byte or short or ushort or int or uint or long or decimal)
+                return global::System.Convert.ToDecimal(left.BoxedValue) ==
+                       global::System.Convert.ToDecimal(right.BoxedValue);
+            return left == right;
+        }
+
         public static void VarClear(ref Variant value) =>
             value = Variant.Unassigned;
     }

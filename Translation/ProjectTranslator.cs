@@ -714,6 +714,10 @@ static void ReleaseTargetResources(Td2dRenderTarget target)
                     function.Name is "AcceptToken" or "ExpectText" or "ParseTo" or "ExpectDecimalInteger" or "ExpectHexInteger")
                     continue; // Managed text and delimiter operations in SimpleXmlTextSource.
 
+                if (input.Unit.Name.Equals("SimpleXML", StringComparison.OrdinalIgnoreCase) &&
+                    group.Key == "TXmlNode" && function.Name == "SetNameTable")
+                    continue; // Managed subtree remapping in SimpleXmlNodeNames.
+
                 // Route base-typed Windows context output to the text buffer.
                 if (input.SemanticModel.Name.Equals("furqContext", StringComparison.OrdinalIgnoreCase) &&
                     group.Key.Equals("TFURQWinContext", StringComparison.OrdinalIgnoreCase) &&

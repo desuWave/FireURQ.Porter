@@ -111,12 +111,13 @@ Console.WriteLine("SimpleXML managed Variant checks passed.");
 
 #if TEST_XML_SOURCE
 Base64Checks.Run();
+XmlSubtreeChecks.Run();
 if (SimpleXMLModule.GetIndentStr() != "") throw new InvalidDataException("Indented the root level.");
 SimpleXMLModule.FGetXMLIntend = 3;
 if (SimpleXMLModule.GetIndentStr() != "\t\t\t") throw new InvalidDataException("Lost default XML indentation.");
 SimpleXMLModule.DefaultIndentText = " .";
 if (SimpleXMLModule.GetIndentStr() != " . . .") throw new InvalidDataException("Lost custom XML indentation.");
-var attrs = new AttributeNodeProbe();
+var attrs = new TXmlElement();
 attrs.RemoveAttr(99);
 string firstValue = SimpleXmlBinaryEncoding.Ansi.GetString(new byte[] { 0xCF, 0xF0, 0xE8 });
 attrs.SetVarAttr(5, firstValue);
@@ -131,7 +132,7 @@ if (attrs.FAttrCount != 3 || attrs.FAttrs[1].NameID != 9 || attrs.GetIntAttr(9) 
     throw new InvalidDataException("Updating or shifting attributes changed IDs or values.");
 var attributesWriter = TStrXmlWriter.Create(0, 128);
 attrs.SaveBinXml(attributesWriter);
-var loadedAttrs = new AttributeNodeProbe();
+var loadedAttrs = new TXmlElement();
 loadedAttrs.LoadBinXml(TStrXmlReader.Create(attributesWriter.FData));
 if (loadedAttrs.FAttrCount != 3 || loadedAttrs.GetIntAttr(9) != 42 || !loadedAttrs.GetBoolAttr(11) ||
     (string)loadedAttrs.GetVarAttr(5, Variant.Null) != firstValue)
@@ -202,7 +203,7 @@ var truncated = TXmlStrSource.Create("незакрытый --");
 truncated.NewToken();
 truncated.AppendTokenChar('x');
 try { truncated.ParseTo("-->"); throw new InvalidOperationException("Accepted missing delimiter"); }
-catch (Exception error) when (error.Message == "Expected -->") { }
+catch (Exception error) when (error.Message == DelphiText.Format(SimpleXMLModule.SimpleXmlError22, new object[] { "-->" })) { }
 if (truncated.AcceptToken() != "x") throw new Exception("Failed parse lost its parent token.");
 truncated.NewToken();
 unsafe

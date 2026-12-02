@@ -64,8 +64,7 @@ jobs:
         env:
           DOTNET_ROLL_FORWARD: LatestMajor
         run: |
-          node Tools/SimpleXmlBinaryFixture/select-source.mjs .fireurq-work/translation-output/d2dge-furq_2_2_4/SimpleXML.cs "$RUNNER_TEMP/XmlSourceProbe.cs"
-          dotnet run -c Release --project Tools/SimpleXmlBinaryFixture -p:XmlSourceProbe="$RUNNER_TEMP/XmlSourceProbe.cs" -p:VariantRuntimeSource="$GITHUB_WORKSPACE/.fireurq-work/translation-output/__runtime/Variant.cs"
+          dotnet run -c Release --project Tools/SimpleXmlBinaryFixture -p:XmlUnitSource="$GITHUB_WORKSPACE/.fireurq-work/translation-output/d2dge-furq_2_2_4/SimpleXML.cs" -p:VariantRuntimeSource="$GITHUB_WORKSPACE/.fireurq-work/translation-output/__runtime/Variant.cs"
 
       - name: Verify native buffer access
         env:
