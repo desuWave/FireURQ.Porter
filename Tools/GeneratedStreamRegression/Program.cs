@@ -25,6 +25,7 @@ end;
 TUser = class
 public
   function ReadPoint: TPointValue;
+  function ReadCode: Integer;
   procedure ReadBuffer(value: Integer; count: Integer);
 end;
 implementation
@@ -68,6 +69,14 @@ end;
 function ReadPointFrom(reader: TUser): TPointValue;
 begin
   with reader do Result := ReadPoint;
+end;
+function ReadTag(item: TObject): Byte;
+begin
+  with TUser(item) do Result := ReadCode;
+end;
+procedure ShiftNodes(nodes: array of TUser; src, dest, count: Integer);
+begin
+  Move(nodes[src], nodes[dest], count * SizeOf(TUser));
 end;
 procedure UseOwn(stream: TUser);
 begin
@@ -120,7 +129,7 @@ foreach (var body in bodies)
 generated.AppendLine("}");
 
 string code = generated.ToString();
-Check("All thirteen bodies are matched and translated", translated == 13);
+Check("All fifteen bodies are matched and translated", translated == 15);
 Check("Scalar reads receive ref",
     code.Contains("ReadBuffer(ref value, checked((int)(4)))"));
 Check("Pointer dereference becomes a native buffer address",
@@ -228,7 +237,19 @@ finally
     Marshal.FreeHGlobal(memory);
 }
 
+var a = new TUser();
+var b = new TUser();
+var c = new TUser();
+TUser[] nodes = { a, b, c, null };
+Cases.ShiftNodes(nodes, 0, 1, 3);
+Check("Shift right preserves node identity", nodes.SequenceEqual(new[] { a, a, b, c }));
+Cases.ShiftNodes(nodes, 1, 0, 3);
+Check("Shift left preserves node identity", nodes.SequenceEqual(new[] { a, b, c, c }));
+Cases.ShiftNodes(nodes, nodes.Length, nodes.Length, 0);
+Check("Empty shift at end preserves nodes", nodes.SequenceEqual(new[] { a, b, c, c }));
 var custom = new TUser();
+Check("Class cast selects receiver for a byte-sized tag", Cases.ReadTag(custom) == 7 && custom.Reads == 1);
+custom.Reads = 0;
 Check("A parameterless record reader executes once", Cases.ReadPointFrom(custom).x == 42 && custom.Reads == 1);
 Cases.UseOwn(custom);
 Check("Custom ReadBuffer executes without stream adaptation",
@@ -237,8 +258,9 @@ return failed == 0 ? 0 : 1;
 
 // Test receiver for the independently declared Pascal method.
 public struct TPointValue { public int x; }
-public class TUser
+public class TUser : TObject
 {
+    public int ReadCode() { Reads++; return 263; }
     public int Reads;
     public TPointValue ReadPoint() { Reads++; return new TPointValue { x = 42 }; }
     public int Calls;

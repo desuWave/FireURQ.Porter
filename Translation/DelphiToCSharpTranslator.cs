@@ -407,6 +407,15 @@ public sealed class DelphiToCSharpTranslator
             type = "TMemoryStream";
             target = $"((global::FireURQ.Runtime.TMemoryStream)({TranslateValueOperand(receiver.Children[1], out _)}))";
         }
+        else if (receiver.Kind == ExpressionParser.ExpressionKind.Call && receiver.Children.Count == 2 &&
+            receiver.Children[0] is { Kind: ExpressionParser.ExpressionKind.Identifier } classCast &&
+            ResolveExpressionType(classCast) is null && ResolveUnaryMemberType(classCast) is null &&
+            _currentTypeContext.ResolveLocalFunction(classCast.Text, 1, valueOnly: false).Found == false &&
+            ResolveUnaryFunctionTarget(classCast, 1) is null &&
+            _resolver?.ResolveDeclarationKind(classCast.Text, _unitName) == "Class")
+        {
+            type = classCast.Text;
+        }
         bool recordVariable =
             receiver.Kind is ExpressionParser.ExpressionKind.Identifier or ExpressionParser.ExpressionKind.IndexAccess &&
             type is not null &&
@@ -1799,8 +1808,10 @@ public sealed class DelphiToCSharpTranslator
              _resolver.ResolveDeclarationKind(expectedType, _unitName) is "Class" or "Interface" or "Record") &&
             TryTranslateBareUnaryFunction(value, out string invocation, out _))
         {
-            if (mappedExpected == "float" &&
-                MapType(ResolveUnaryFunctionTarget(value, 0)?.Type.ResolvedName) == "double")
+            string returned = MapType(ResolveUnaryFunctionTarget(value, 0)?.Type.ResolvedName);
+            if (mappedExpected == "byte" && returned == "int")
+                return $"unchecked((byte)({invocation}))";
+            if (mappedExpected == "float" && returned == "double")
                 return $"((float)({invocation}))";
             return invocation;
         }
@@ -3053,6 +3064,29 @@ private string TranslateCall(
 
         ExpressionParser.ExpressionNode source = expression.Children[1];
         ExpressionParser.ExpressionNode destinationMove = expression.Children[2];
+        // Delphi Move can shift a run of object references within a dynamic array.
+        // Array.Copy preserves overlap and applies the managed reference write barrier.
+        if (source.Kind == ExpressionParser.ExpressionKind.IndexAccess && source.Children.Count == 2 &&
+            destinationMove.Kind == ExpressionParser.ExpressionKind.IndexAccess && destinationMove.Children.Count == 2 &&
+            source.Children[0] is { Kind: ExpressionParser.ExpressionKind.Identifier } fromArray &&
+            destinationMove.Children[0] is { Kind: ExpressionParser.ExpressionKind.Identifier } toArray &&
+            fromArray.Text.Equals(toArray.Text, StringComparison.OrdinalIgnoreCase) &&
+            expression.Children[3] is { Kind: ExpressionParser.ExpressionKind.Binary, Text: "*" } product &&
+            product.Children[1] is { Kind: ExpressionParser.ExpressionKind.Call } size && size.Children.Count == 2 &&
+            size.Children[0].Text.Equals("SizeOf", StringComparison.OrdinalIgnoreCase) && IsRuntimeIdentifier("SizeOf", 1) &&
+            size.Children[1] is { Kind: ExpressionParser.ExpressionKind.Identifier } element &&
+            _resolver?.ResolveDeclarationKind(element.Text, _unitName) == "Class")
+        {
+            string? declaration = ResolveExpressionType(fromArray) ??
+                (_currentTypeContext?.OwnerClass is { } owner
+                    ? _resolver.FindMember(owner, fromArray.Text, _unitName, null)?.Member.Type : null);
+            if (string.Equals(declaration, "array of " + element.Text, StringComparison.OrdinalIgnoreCase))
+            {
+                string array = TranslateExpression(fromArray);
+                return $"global::System.Array.Copy({array}, {TranslateExpression(source.Children[1])}, " +
+                    $"{array}, {TranslateExpression(destinationMove.Children[1])}, checked((int)({TranslateExpression(product.Children[0])})))";
+            }
+        }
         // In single-byte Delphi strings an ASCII literal can be copied without a native pointer.
         if (source.Kind == ExpressionParser.ExpressionKind.Dereference && source.Children.Count == 1 &&
             source.Children[0] is { Kind: ExpressionParser.ExpressionKind.Call } characterPointer && characterPointer.Children.Count == 2 &&
