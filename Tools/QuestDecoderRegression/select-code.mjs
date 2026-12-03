@@ -12,10 +12,12 @@ function select(text, pattern, count) {
 writeFileSync(output, [
     'using System.Runtime.InteropServices;', 'using FireURQ.Runtime;',
     'using static FireURQ.Runtime.DelphiJclStringLists;', 'using static FireURQ.Runtime.TDuplicates;',
-    'using static furqContextModule;',
+    'using static furqContextModule;', 'using static FireURQ.Runtime.DelphiText;',
     select(unit, /^public delegate string TFURQCodeLoadProc[^\n]+/gm, 1),
     select(unit, /^public (?:partial class TFURQCode(?:Point)?\b|interface IFURQCodePoint\b)[^\n]*\n\{[\s\S]*?^\}/gm, 5),
     select(md5, /^\[StructLayout\([^\n]+\)\]\npublic unsafe struct TMD5Digest\b[\s\S]*?^\}/gm, 1),
     'public static class furqContextModule {',
-    select(unit, /^    public const string c_s(?:UsePrefix|Include|End|CountPrefix) = [^\n]+/gm, 4), '}'
+    select(unit, /^    public const string c_s(?:UsePrefix|Include|End|CountPrefix|IdispPrefix) = [^\n]+/gm, 5), '}',
+    'internal partial class InventoryFixture {',
+    select(unit, /^    public string (?:FormatNumber|GetInventoryString)\([^\n]+\n    \{[\s\S]*?^    \}/gm, 2), '}'
 ].join('\n'));

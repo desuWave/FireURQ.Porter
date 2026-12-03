@@ -127,6 +127,41 @@ public readonly partial struct Extended : IEquatable<Extended>, IComparable<Exte
             left.exponent - right.exponent, left.negative ^ right.negative);
     }
 
+    // FireURQ uses 0, 0.### (fp_prec places), or ##.E- above the display limit.
+    internal string FormatQuestNumber(string? mask)
+    {
+        if (significand == 0) return "0";
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        string sign = negative ? "-" : "";
+        Extended magnitude = negative ? -this : this;
+        if (magnitude > FromInt64(10000000000))
+        {
+            BigInteger whole = (BigInteger)significand << exponent;
+            int power = whole.ToString(invariant).Length - 2;
+            BigInteger digits = RoundRatio(significand, BigInteger.Pow(10, power), exponent);
+            if (digits == 100)
+            {
+                digits = 10;
+                power++;
+            }
+            return sign + digits.ToString(invariant) + "E" + power.ToString(invariant);
+        }
+
+        if (string.IsNullOrEmpty(mask))
+            return ToDouble().ToString("G15", invariant);
+        int places = Math.Min(Math.Max(0, mask.Length - 2), Math.Max(0, -exponent));
+        BigInteger rounded = RoundRatio((BigInteger)significand * BigInteger.Pow(10, places),
+            BigInteger.One, exponent);
+        if (rounded.IsZero) return "0";
+        string text = rounded.ToString(invariant);
+        if (places > 0)
+        {
+            text = text.PadLeft(places + 1, '0');
+            text = text.Insert(text.Length - places, ".").TrimEnd('0').TrimEnd('.');
+        }
+        return sign + text;
+    }
+
     internal long ToIntegral(bool roundToEven)
     {
         BigInteger magnitude = roundToEven

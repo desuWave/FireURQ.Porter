@@ -42,6 +42,20 @@ namespace FireURQ.Runtime
         public static implicit operator Variant(string value) =>
             new Variant(256, value ?? string.Empty);
 
+        public long ToInt64()
+        {
+            if (value is bool flag) return flag ? -1L : 0L;
+            if (value is string text)
+            {
+                var culture = global::System.Globalization.CultureInfo.InvariantCulture;
+                if (long.TryParse(text, global::System.Globalization.NumberStyles.Integer, culture, out long number))
+                    return number;
+                return global::System.Convert.ToInt64((double)this);
+            }
+            return global::System.Convert.ToInt64(typeCode == 1 ? global::System.DBNull.Value : value,
+                global::System.Globalization.CultureInfo.InvariantCulture);
+        }
+
         public static implicit operator double(Variant source)
         {
             if (source.typeCode == 11 && source.value is bool boolean)

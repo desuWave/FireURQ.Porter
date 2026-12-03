@@ -198,6 +198,16 @@ public sealed class DelphiToCSharpTranslator
                 return builder.ToString();
             }
 
+            if (string.Equals(_unitName, "furqContext", StringComparison.OrdinalIgnoreCase) &&
+                function.Name.Equals("FormatNumber", StringComparison.OrdinalIgnoreCase) &&
+                function.Parameters.Count == 1 && MapType(function.Parameters[0].Type) == "Extended")
+            {
+                builder.AppendLine("    DecimalSeparator = '.';");
+                builder.AppendLine($"    return {function.Parameters[0].Name}.FormatQuestNumber(f_NumFormatString);");
+                builder.AppendLine("}");
+                return builder.ToString();
+            }
+
             if (isSimpleXmlVariantFormatter)
             {
                 string value = function.Parameters[0].Name;
@@ -368,6 +378,13 @@ public sealed class DelphiToCSharpTranslator
                 if (name is null && arity is null)
                     name = _resolver.FindRecordField(scope.Type, node.Text, _unitName)?.Name
                         ?? _resolver.FindMember(scope.Type, node.Text, _unitName, 0)?.Member.Name;
+                if (name is null && arity is null && MapType(scope.Type) == "IJclStringList")
+                    name = node.Text.ToUpperInvariant() switch
+                    {
+                        "STRINGS" => "Strings",
+                        "VARIANTS" => "Variants",
+                        _ => null
+                    };
                 if (name is null && IsRuntimeMemoryStream(scope.Type))
                     name = (node.Text.ToUpperInvariant(), arity) switch
                     {
@@ -1148,6 +1165,12 @@ public sealed class DelphiToCSharpTranslator
                 _unitName.Equals("f2Interpreter", StringComparison.OrdinalIgnoreCase)
                 ? "global::f2InterpreterModule." + constantDeclaration.Name : constantDeclaration.Name;
 
+        if (IsRuntimeIdentifier(text, 0))
+        {
+            if (text.Equals("dupIgnore", StringComparison.OrdinalIgnoreCase)) return "global::FireURQ.Runtime.TDuplicates.dupIgnore";
+            if (text.Equals("dupAccept", StringComparison.OrdinalIgnoreCase)) return "global::FireURQ.Runtime.TDuplicates.dupAccept";
+            if (text.Equals("dupError", StringComparison.OrdinalIgnoreCase)) return "global::FireURQ.Runtime.TDuplicates.dupError";
+        }
         return _currentTypeContext?.ResolveSpelling(text) ?? text;
     }
 
@@ -1903,6 +1926,7 @@ public sealed class DelphiToCSharpTranslator
             string mappedSource = MapType(sourceType);
             if (mappedSource == "Variant")
             {
+                if (mappedExpected == "long") return $"({translated}).ToInt64()";
                 if (mappedExpected == "float") return $"((float)(double)({translated}))";
                 if (mappedExpected is "int" or "uint")
                 {
@@ -2978,6 +3002,11 @@ private bool TryTranslateStreamCall(
 private string TranslateCall(
     ExpressionParser.ExpressionNode expression)
 {
+    if (expression.Children.Count == 2 && expression.Children[0] is { Kind: ExpressionParser.ExpressionKind.Identifier } integerText &&
+        integerText.Text.Equals("IntToStr", StringComparison.OrdinalIgnoreCase) && IsRuntimeIdentifier(integerText.Text, 1) &&
+        MapType(ResolveExpressionType(expression.Children[1]) ?? ResolveUnaryMemberType(expression.Children[1])?.ResolvedName) == "Variant")
+        return $"IntToStr(({TranslateExpression(expression.Children[1])}).ToInt64())";
+
     if (_unitName is not null && _resolver is not null && expression.Children.Count == 13 &&
         expression.Children[0] is { Kind: ExpressionParser.ExpressionKind.Identifier } createWindow &&
         createWindow.Text.Equals("CreateWindowEx", StringComparison.OrdinalIgnoreCase) &&

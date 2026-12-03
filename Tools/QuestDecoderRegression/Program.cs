@@ -10,6 +10,7 @@ static void Check(string name, bool condition)
 
 #if TEST_QUEST_CODE
 QuestCodeChecks.Run();
+InventoryFixture.CheckDisplay();
 #endif
 
 IntPtr source = Marshal.AllocHGlobal(258);
