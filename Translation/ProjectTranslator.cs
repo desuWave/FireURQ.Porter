@@ -555,6 +555,32 @@ public sealed class ProjectTranslator
             source, @"\b(aTarget|l_Target)\s*!=\s*(?:global::System\.)?IntPtr\.Zero\b", "$1 != null");
 
         return source
+            .Replace("f_Instance = unchecked((uint)(0));", "f_Instance = IntPtr.Zero;")
+            .Replace("TKeyboardState l_KbdState = default!;", "TKeyboardState l_KbdState = new byte[256];")
+            .Replace("if (l_Pnt.X != c_NoMouseCoord)", "if (aX != c_NoMouseCoord)")
+            .Replace("ToAscii(aKey, aScan, l_KbdState, /* TODO: Delphi address-of */ l_Event.KeyChar, 0);",
+                "DelphiSystem.Dereference<Td2dInputEvent>(l_Event).KeyChar = DelphiWindows.TranslateKey(aKey, aScan, l_KbdState);")
+            .Replace("cModeNames[FormatID(f_D3DPP.BackBufferFormat)]", "FormatID(f_D3DPP.BackBufferFormat) switch { 1 => \"R5G6B5\", 2 => \"X1R5G5B5\", 3 => \"A1R5G5B5\", 4 => \"X8R8G8B8\", 5 => \"A8R8G8B8\", _ => \"UNKNOWN\" }")
+            .Replace("I = (f_PrimCount * D2DPRIM_LINES);", "I = checked((int)(f_PrimCount * D2DPRIM_LINES));")
+            .Replace("PLongWord(aData) == 0x20534444", "aData != IntPtr.Zero && aSize >= 4 && Marshal.ReadInt32(aData) == 0x20534444")
+            .Replace("char[] TempPath = default!;", "").Replace("char[] TempFile = default!;", "")
+            .Replace("Windows.GetTempPath(MAX_PATH, TempPath);", "")
+            .Replace("Windows.GetTempFileName(TempPath, \"bass\", 0, TempFile);", "")
+            .Replace("f_MusicMidiTempFile = TempFile;", "f_MusicMidiTempFile = System.IO.Path.GetTempFileName();")
+            .Replace("SetWindowText(f_WHandle, PChar(f_WindowTitle));", "DelphiWindows.SetWindowText(f_WHandle, f_WindowTitle);")
+            .Replace("PlaySound(null, 0, 0)", "PlaySound(IntPtr.Zero, 0, 0)")
+            .Replace("PlaySound(PAnsiChar(l_Data)", "PlaySound(l_Data")
+            .Replace("TMidiOutCaps l_MidiOutCaps = default!;", "")
+            .Replace("I <= (midiOutGetNumDevs - 1)", "I < DelphiWindows.MidiDeviceCount()")
+            .Replace("MidiOutGetDevCaps(I, /* TODO: Delphi address-of */ l_MidiOutCaps, SizeOf(l_MidiOutCaps));", "")
+            .Replace("l_MidiOutCaps.wTechnology == MOD_SWSYNTH", "DelphiWindows.IsSoftwareSynth(I)")
+            .Replace("DateTimeToString(l_Str, \"dddddd, tt\", Now);", "l_Str = DateTime.Now.ToString(global::System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.LongDatePattern + \", \" + global::System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.LongTimePattern);")
+            .Replace("l_Width = (f_ScreenWidth +", "l_Width = (checked((int)f_ScreenWidth) +")
+            .Replace("l_Height = ((f_ScreenHeight +", "l_Height = ((checked((int)f_ScreenHeight) +")
+            .Replace("result = l_Desc.Width;", "result = checked((int)l_Desc.Width);")
+            .Replace("result = l_Desc.Height;", "result = checked((int)l_Desc.Height);")
+            // No unit in the release calls TThread.Synchronize or queues work in the Delphi RTL.
+            .Replace("CheckSynchronize();", "// No Delphi RTL synchronization queue in the managed game loop.")
             .Replace("TList f_Targets;", "List<Td2dRenderTarget> f_Targets;")
             .Replace("f_Targets = TList.Create();", "f_Targets = new List<Td2dRenderTarget>();")
             .Replace("f_Targets.Free();", "ClearTargets();")
@@ -660,6 +686,26 @@ static void ReleaseTargetResources(Td2dRenderTarget target)
                 function.Name == "GetFontsFolder" && function.Parameters.Count == 0)
                 translated = translated.Split('\n')[0].TrimEnd() +
                     " => global::System.Environment.GetFolderPath(global::System.Environment.SpecialFolder.Fonts);";
+            if (input.Unit.Name.Equals("f2Utils", StringComparison.OrdinalIgnoreCase))
+            {
+                string? operation = function.Name switch
+                {
+                    "OpenFileDlg" => "Select(aHandle, aTitle, aFilter, IntPtr.Zero, false)",
+                    "SaveFileDlg" => "Select(aHandle, aTitle, aFilter, aDefExt, true)",
+                    "IsDirWritable" => "IsDirWritable(aDir)",
+                    _ => null
+                };
+                if (operation is not null)
+                    translated = translated.Split('\n')[0].TrimEnd() + " => global::FireURQ.Runtime.QuestFileDialog." + operation + ";";
+            }
+            if (input.Unit.Name == "d2dFormattedText" && function.Name == "TextChunkType2Class")
+                foreach (string chunk in new[] { "Td2dStringChunk", "Td2dLinkChunk", "Td2dPictureChunk" })
+                    translated = translated.Replace("result = " + chunk + ";", "result = typeof(" + chunk + ");");
+            if (input.Unit.Name == "d2dFormattedText" && function.Name == "d2dLoadChunk")
+                translated = translated.Replace("l_ChunkClass.Create;", "(Td2dCustomTextChunk)Activator.CreateInstance(l_ChunkClass)!;");
+            if (input.Unit.Name == "d2dUtils")
+                translated = translated.Replace("global::FireURQ.Runtime.DelphiSystem.FillChar(ref result, checked((int)(SizeOf(Td2dQuad))), checked((int)(0)));",
+                    "result = new Td2dQuad { V = new Td2dVertex[4] };");
             // These three Delphi entry points alias mutable AnsiString storage as raw bytes.
             // Keep the published signatures and cross into managed text after binary decoding.
             if (input.Unit.Name.Equals("furqLoader", StringComparison.OrdinalIgnoreCase) &&
@@ -734,7 +780,9 @@ static void ReleaseTargetResources(Td2dRenderTarget target)
 
             // The Delphi allocator calls NewInstance before every descendant constructor.
             if (input.Unit.Name.Equals("d2dClasses", StringComparison.OrdinalIgnoreCase) && group.Key == "Td2dProtoObjectPrim")
-                builder.AppendLine("    public Td2dProtoObjectPrim() { f_RefCount = 1; }");
+                builder.AppendLine("    private GCHandle objectHandle;\n    public Td2dProtoObjectPrim() { f_RefCount = 1; }");
+            if (input.Unit.Name == "f2Skins" && group.Key == "Tf2Skin")
+                builder.AppendLine("    private sealed class SkinCreationFailedException : Exception { }");
 
             foreach (var body in group)
             {
@@ -785,11 +833,99 @@ static void ReleaseTargetResources(Td2dRenderTarget target)
                 if (input.Unit.Name.Equals("f2Decorators", StringComparison.OrdinalIgnoreCase) &&
                     group.Key == "Tf2DecoratorList" && function.Name == "Create" && function.Parameters.Count == 0)
                     translated = translated.Replace("    base.Create();", "    // CLR allocation has already initialized the TStringList base.");
+                if (input.Unit.Name.Equals("f2Application", StringComparison.OrdinalIgnoreCase) && group.Key == "Tf2Application")
+                {
+                    if (function.Name is "Create" or "pm_GetSavePath")
+                        translated = translated.Replace("char[] l_Path = default!;", "string l_Path;")
+                            .Replace("SHGetSpecialFolderPath(0, /* TODO: Delphi address-of */ l_Path, CSIDL_APPDATA, true)",
+                                "global::FireURQ.Runtime.DelphiFiles.TryGetApplicationData(out l_Path)");
+                    if (function.Name == "pm_GetSavePath")
+                        translated = translated.Replace("f_SavePath = (((IncludeTrailingPathDelimiter(l_Path)", "f_SavePath = AnsiString.FromSystemText((((IncludeTrailingPathDelimiter(l_Path)")
+                            .Replace("MD5DigestToStr(MD5File(QuestFileName)));", "MD5DigestToStr(MD5File(QuestFileName))));");
+                    if (function.Name == "pm_GetSettingsStorage")
+                        translated = translated.Replace("__New_Create<Tf2SettingsStorage>((IncludeTrailingPathDelimiter(SavePath) + ChangeFileExt(l_FileName, c_sGssExt)))",
+                            "__New_Create<Tf2SettingsStorage>(AnsiString.FromSystemText(IncludeTrailingPathDelimiter(SavePath) + ChangeFileExt(l_FileName, c_sGssExt)))");
+                }
+                if (input.Unit.Name == "f2ScnMain" && group.Key == "Tf2MainScene" && function.Name == "DoLoad")
+                {
+                    foreach (string type in new[] { "Tf2Interpreter", "Tf2Clipboard", "Tf2SaveLoadManager" })
+                        translated = translated.Replace(type + ".Create;", "new " + type + "();");
+                    translated = translated.Replace("(f_MenuFont, default)", "(f_MenuFont, (Td2dMenuItem)null!)")
+                        .Replace("OnError = RuntimeErrorHandler;", "OnError = RunTimeErrorHandler;")
+                        .Replace("((gD2DE.ScreenWidth - 20) - l_Left)", "(unchecked((int)gD2DE.ScreenWidth) - 20 - l_Left)")
+                        .Replace("((gD2DE.ScreenHeight - 10) - l_Top)", "(unchecked((int)gD2DE.ScreenHeight) - 10 - l_Top)");
+                }
+                if (input.Unit.Name == "d2dGUIMenus" && group.Key == "Td2dMenu")
+                    translated = translated.Replace("Td2dMenu.Create(this, aIdx)", "Td2dMenu.__New_Create<Td2dMenu>(this, aIdx)")
+                        .Replace("Submenu.Popup(l_SubX, l_SubY)", "Submenu.Popup(l_SubX, l_SubY, alTopLeft)");
+                if (input.Unit.Name == "d2dFormattedText")
+                    translated = translated.Replace("l_LastBreak = cZeroPos;", "l_LastBreak = default;");
+                if (input.Unit.Name == "f2TextPane" && group.Key == "Tf2TextPane")
+                    translated = translated.Replace("aCaption = Format(", "aCaption = global::FireURQ.Runtime.DelphiText.Format(");
+                if (input.Unit.Name == "f2ScnMain" && group.Key == "Tf2MainScene")
+                    translated = translated.Replace("cNonProcessedKeys.Contains(theEvent.KeyCode)",
+                        "(theEvent.KeyCode is >= 0 and <= 255 && cNonProcessedKeys.Contains((byte)theEvent.KeyCode))");
+                if (input.Unit.Name == "d2dUtils")
+                {
+                    string? operation = (group.Key, function.Name) switch
+                    {
+                        ("Td2dFiler", "WriteString") => "WriteText(f_Stream, aString)",
+                        ("Td2dFiler", "ReadString") => "ReadText(f_Stream)",
+                        ("Td2dMemoryStream", "ExtractMemory") => "CopyMemory(this, theSize)",
+                        _ => null
+                    };
+                    if (operation is not null)
+                        translated = translated.Split('\n')[0].TrimEnd() + " => global::FireURQ.Runtime.D2dResourceData." + operation + ";";
+                }
+                if (input.Unit.Name == "d2dFont")
+                {
+                    translated = translated.Replace("global::FireURQ.Runtime.DelphiSystem.FillChar(ref f_Letters, checked((int)(SizeOf(f_Letters))), checked((int)(0)));", "Array.Clear(f_Letters);")
+                        .Replace("Texture_Load(PAnsiChar(l_TempStr)", "Texture_Load(l_TempStr");
+                    foreach (var (destination, length, release) in new[] { ("l_XML", "l_XMLLen", "gD2DE.Resource_Free"), ("l_FontDesc", "l_DescSize", "FreeMem") })
+                    {
+                        string allocation = $"{destination} = global::FireURQ.Runtime.DelphiText.SetStringLength({destination}, checked((int)({length})));";
+                        string move = $"global::FireURQ.Runtime.DelphiSystem.Move(ref l_Temp, ref {destination}[(1) - 1], checked((int)({length})));";
+                        translated = translated.Replace(allocation, "try {")
+                            .Replace(move, $"{destination} = global::FireURQ.Runtime.D2dResourceData.DecodeText(l_Temp, {length}); }}")
+                            .Replace(release + "(l_Temp);", "finally { " + release + "(l_Temp); }");
+                    }
+                }
+                if (input.Unit.Name == "d2dTexture" && function.Name == "IsOrphan")
+                    translated = translated.Split('\n')[0].TrimEnd() + " => f_DXTexture == null || Marshal.Release(Marshal.GetIUnknownForObject(f_DXTexture)) == 1;";
+                if (input.Unit.Name == "d2dClasses" && group.Key == "Td2dProtoObjectPrim")
+                {
+                    translated = function.Name switch
+                    {
+                        "NewInstance" => "static TObject NewInstance() => new Td2dProtoObjectPrim();",
+                        "Use" => "IntPtr Use() { lock (this) { if (!objectHandle.IsAllocated) objectHandle = GCHandle.Alloc(this); _AddRef(); return GCHandle.ToIntPtr(objectHandle); } }",
+                        "_AddRef" => "int _AddRef() => System.Threading.Interlocked.Increment(ref f_RefCount);",
+                        "QueryInterface" => """
+int QueryInterface(in Guid IID, out object Obj)
+{
+    Guid requested = IID;
+    if (requested == new Guid("00000000-0000-0000-C000-000000000046") ||
+        GetType().GetInterfaces().Any(t => Attribute.IsDefined(t, typeof(GuidAttribute)) && t.GUID == requested))
+    {
+        Obj = this;
+        _AddRef();
+        return 0;
+    }
+    Obj = null!;
+    return unchecked((int)0x80004002);
+}
+""",
+                        "FreeInstance" => translated.Replace("base.FreeInstance();", "lock (this) { if (objectHandle.IsAllocated) objectHandle.Free(); }\n        base.FreeInstance();"),
+                        _ => translated
+                    };
+                }
+                if (input.Unit.Name == "f2Skins" && group.Key == "Tf2Skin" && function.Name == "Create")
+                    translated = translated.Replace("Fail();", "throw new SkinCreationFailedException();");
                 if (function.IsClassMethod && function.Name == "Make" &&
                     ((input.Unit.Name == "d2dSimplePicture" && group.Key == "Td2dSimplePicture") ||
-                     (input.Unit.Name == "f2PicturePool" && group.Key == "Tf2PicturePool")))
+                     (input.Unit.Name == "f2PicturePool" && group.Key == "Tf2PicturePool") ||
+                     (input.Unit.Name == "d2dTexture" && group.Key == "Td2dTexture")))
                 {
-                    string local = group.Key == "Td2dSimplePicture" ? "l_Pic" : "l_PP";
+                    string local = group.Key switch { "Td2dSimplePicture" => "l_Pic", "Td2dTexture" => "l_Tex", _ => "l_PP" };
                     // Returning the interface retains it before the Pascal finally releases the local owner.
                     translated = "static " + translated.Replace(group.Key + ".Create;", "new " + group.Key + "();")
                         .Replace($"result = {local};", $"((IInterface){local})._AddRef();\n        result = {local};");

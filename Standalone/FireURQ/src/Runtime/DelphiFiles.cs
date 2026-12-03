@@ -38,6 +38,12 @@ internal static class DelphiFiles
     public static string IncludeTrailingPathDelimiter(string? path) =>
         path?.EndsWith('\\') == true ? path : path + "\\";
 
+    public static bool TryGetApplicationData(out string path)
+    {
+        path = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.Create);
+        return path.Length != 0;
+    }
+
     public static bool ForceDirectories(AnsiString path) => ForceDirectories(path.ToSystemText());
 
     public static bool ForceDirectories(string path)
@@ -72,7 +78,11 @@ internal static class DelphiFiles
     public static string ParamStr(int index)
     {
         if (index == 0)
-            return Environment.ProcessPath ?? string.Empty;
+        {
+            string process = Environment.ProcessPath ?? string.Empty;
+            return Path.GetFileNameWithoutExtension(process).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
+                ? System.Reflection.Assembly.GetEntryAssembly()?.Location ?? process : process;
+        }
         string[] args = Environment.GetCommandLineArgs();
         return (uint)index < (uint)args.Length ? args[index] : string.Empty;
     }

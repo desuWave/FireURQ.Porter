@@ -1862,6 +1862,10 @@ public sealed class DelphiToCSharpTranslator
         {
             string? declared = ResolveExpressionType(value) ?? ResolveUnaryMemberType(value)?.ResolvedName
                 ?? ResolveUnaryFunctionTarget(value, 0)?.Type.ResolvedName;
+            if (declared is null && value.Kind == ExpressionParser.ExpressionKind.Identifier &&
+                _resolver?.TryResolveConstant(value.Text, _unitName, out var constant, out _) == true &&
+                constant?.Value.TrimStart().StartsWith('\'') == true)
+                declared = "string";
             string source = MapType(declared);
             if (mappedExpected == "string" && source == "char")
                 return $"({TranslateValueOperand(value, out _)}).ToString()";
@@ -1912,6 +1916,12 @@ public sealed class DelphiToCSharpTranslator
             int.TryParse(translated, System.Globalization.NumberStyles.Integer,
                 System.Globalization.CultureInfo.InvariantCulture, out _))
             return translated;
+        if (mappedExpected == "float" && value.Kind == ExpressionParser.ExpressionKind.Identifier &&
+            ResolveExpressionType(value) is null && ResolveUnaryMemberType(value) is null &&
+            _resolver?.TryResolveConstant(value.Text, _unitName, out var realConstant, out _) == true &&
+            double.TryParse(realConstant?.Value, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out _))
+            return $"((float)({translated}))";
         if (mappedExpected == "float" &&
             value.Kind == ExpressionParser.ExpressionKind.Literal &&
             (translated.Contains('.') || translated.Contains('e', StringComparison.OrdinalIgnoreCase)) &&
@@ -2391,6 +2401,8 @@ public sealed class DelphiToCSharpTranslator
             }
             if (expression.Children.Count == 3 && builtin.Text.Equals("StrToIntDef", StringComparison.OrdinalIgnoreCase))
                 return "Integer";
+            if (expression.Children.Count == 2 && builtin.Text.ToUpperInvariant() is "EXTRACTFILENAME" or "EXTRACTFILEPATH")
+                return "string";
             if (expression.Children.Count == 3 && builtin.Text.Equals("StrToInt64Def", StringComparison.OrdinalIgnoreCase))
                 return "Int64";
         }
@@ -2667,6 +2679,8 @@ public sealed class DelphiToCSharpTranslator
 
         string target = TranslateExpression(expression.Children[0]);
         string? receiverType = ResolveExpressionType(expression.Children[0]) ?? ResolveUnaryMemberType(expression.Children[0])?.ResolvedName;
+        if (receiverType?.Equals("IXmlNodeList", StringComparison.OrdinalIgnoreCase) == true && expression.Children.Count == 2)
+            return $"{target}.Get_Item({TranslateExpectedValue(expression.Children[1], "Integer")})";
         if (receiverType is not null && _resolver?.FindMember(receiverType, null, _unitName, null) is { Member: var defaultProperty } &&
             defaultProperty.Parameters.Count == expression.Children.Count - 1)
         {
@@ -3061,6 +3075,10 @@ private string TranslateCall(
         dateFormat.Text.Equals("DateTimeToString", StringComparison.OrdinalIgnoreCase) && IsRuntimeIdentifier(dateFormat.Text, 3) &&
         expression.Children[2].Text == "'d mmm yyyy, hh:nn:ss'")
         return $"{TranslateExpression(expression.Children[1])} = global::System.DateTime.FromOADate({TranslateExpression(expression.Children[3])}).ToString(\"d MMM yyyy, HH:mm:ss\", global::System.Globalization.CultureInfo.CurrentCulture)";
+    if (expression.Children.Count == 5 && expression.Children[0].Text.Equals("MessageBox", StringComparison.OrdinalIgnoreCase) &&
+        IsRuntimeIdentifier("MessageBox", 4) && expression.Children[2] is { Kind: ExpressionParser.ExpressionKind.Call, Children.Count: 2 } message &&
+        message.Children[0].Text.Equals("PAnsiChar", StringComparison.OrdinalIgnoreCase) && IsManagedString(message.Children[1]))
+        return $"global::FireURQ.Runtime.DelphiWindows.MessageBox({TranslateExpression(expression.Children[1])}, {TranslateExpression(message.Children[1])}, {TranslateExpression(expression.Children[3])}, {TranslateExpression(expression.Children[4])})";
     // SimpleXML accepts the full DWORD bit pattern as a signed default.
     if (expression.Children.Count == 3 && expression.Children[0] is { Kind: ExpressionParser.ExpressionKind.MemberAccess } hexCall &&
         hexCall.Children[1].Text.Equals("GetHexAttr", StringComparison.OrdinalIgnoreCase) &&

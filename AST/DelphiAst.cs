@@ -86,7 +86,10 @@ public sealed record DelphiInterface(
     string? BaseType,
     IReadOnlyList<DelphiClassMember> Members,
     bool IsForward = false
-) : DelphiNode;
+) : DelphiNode
+{
+    public Guid? InterfaceId { get; init; }
+}
 
 public enum DelphiVisibility
 {

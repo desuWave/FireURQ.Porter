@@ -991,6 +991,7 @@ public sealed class CSharpDeclarationTranslator
             member => member.Kind == SemanticMemberKind.Method &&
                 !member.IsClassMethod))
         {
+            if (IsDelphiAbstractWidthSetter(context, owner.Name, member)) continue;
             string signature = GetAbstractSignature(member, context);
             if (member.Modifiers.Contains(
                 "abstract", StringComparer.OrdinalIgnoreCase))
@@ -1109,6 +1110,8 @@ public sealed class CSharpDeclarationTranslator
                 : " : " + MapType("IInterface"))
             : $" : {MapType(@interface.BaseType)}";
 
+        if (@interface.InterfaceId is Guid id)
+            builder.AppendLine($"[global::System.Runtime.InteropServices.Guid(\"{id:D}\")]");
         builder.AppendLine($"public interface {@interface.Name}{baseType}");
         builder.AppendLine("{");
         AppendMembers(builder, @interface.Members, @interface.Name, isInterface: true);
@@ -1554,9 +1557,17 @@ public sealed class CSharpDeclarationTranslator
         builder.AppendLine($"            instance.{constructor.Name}({arguments});");
         builder.AppendLine("            return instance;");
         builder.AppendLine("        }");
+        if (_unitName == "f2Skins" && owner == "Tf2Skin")
+        {
+            builder.AppendLine("        catch (SkinCreationFailedException)");
+            builder.AppendLine("        {");
+            builder.AppendLine("            global::FireURQ.Runtime.TObject.Free(instance);");
+            builder.AppendLine("            return null!;");
+            builder.AppendLine("        }");
+        }
         builder.AppendLine("        catch");
         builder.AppendLine("        {");
-        builder.AppendLine("            instance.Destroy();");
+        builder.AppendLine("            global::FireURQ.Runtime.TObject.Free(instance);");
         builder.AppendLine("            throw;");
         builder.AppendLine("        }");
         builder.AppendLine("    }");
@@ -1578,6 +1589,8 @@ public sealed class CSharpDeclarationTranslator
             if (MapType(match.Groups[2].Value) == "double")
                 return " = new double[cMaxSlotsNum + 1]";
         }
+        if (_unitName == "d2dFont" && match.Groups[2].Value.Trim() is "Td2dHGELetter" or "Td2dBMLetter")
+            return $" = new {match.Groups[2].Value.Trim()}[256]";
         // TPlaceArea addresses its two child rectangles by Delphi indices 1 and 2.
         if (_unitName?.Equals("f2FontGen", StringComparison.OrdinalIgnoreCase) == true &&
             System.Text.RegularExpressions.Regex.IsMatch(match.Groups[1].Value, @"^\s*1\s*\.\s*\.\s*2\s*$") && match.Groups[2].Value.Trim() == "TPlaceArea")
@@ -1617,7 +1630,12 @@ public sealed class CSharpDeclarationTranslator
                         AppendMethod(builder, member, isInterface: true);
                     else if (member.Modifiers.Contains(
                         "abstract", StringComparer.OrdinalIgnoreCase))
-                        AppendAbstractMethod(builder, member);
+                    {
+                        if (IsDelphiAbstractWidthSetter(_unitName, ownerName, member))
+                            builder.AppendLine("    protected internal virtual void pm_SetWidth(in float Value) => throw new InvalidOperationException(\"Abstract Delphi method Td2dCustomSlice.pm_SetWidth\");");
+                        else
+                            AppendAbstractMethod(builder, member);
+                    }
                     break;
 
                 case SemanticMemberKind.Property:
@@ -1633,6 +1651,12 @@ public sealed class CSharpDeclarationTranslator
             }
         }
     }
+
+    // These Delphi descendants can be constructed and drawn with an intrinsic width.
+    // Delphi raises its abstract-method error only if that width setter is invoked.
+    private static bool IsDelphiAbstractWidthSetter(string? unit, string owner, SemanticMember member) =>
+        unit == "d2dFormattedText" && owner == "Td2dCustomSlice" && member.Name == "pm_SetWidth" &&
+        member.Modifiers.Contains("abstract", StringComparer.OrdinalIgnoreCase);
 
     private void AppendAbstractMethod(StringBuilder builder, SemanticMember member)
     {

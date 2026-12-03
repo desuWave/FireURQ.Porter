@@ -19,6 +19,7 @@
     <DefineConstants>$(DefineConstants);TEST_QUEST_CODE</DefineConstants>
   </PropertyGroup>
   <ItemGroup Condition="'$(CodeProbe)' != ''">
+    <Compile Include="$(FireURQSourceRoot)/fireurq-master/f2/f2Utils.cs;../../Standalone/FireURQ/src/Runtime/QuestFileDialog.cs" />
     <Compile Include="$(CodeProbe);$(FireURQSourceRoot)/fireurq-master/MD5.cs;../../Standalone/FireURQ/src/Runtime/QuestMd5.cs;$(FireURQSourceRoot)/__runtime/StringLists.cs;../../Standalone/FireURQ/src/Runtime/QuestStringLists.cs;../../Standalone/FireURQ/src/Runtime/Extended.cs;../../Standalone/FireURQ/src/Runtime/ExtendedVariant.cs;../../Standalone/FireURQ/src/Runtime/QuestSourceHash.cs" />
   </ItemGroup>
 </Project>

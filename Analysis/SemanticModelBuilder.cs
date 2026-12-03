@@ -156,10 +156,7 @@ public static class SemanticModelBuilder
     {
         var members = value.Members.Select(BuildMember).ToList();
 
-        return new SemanticInterface(
-            value.Name,
-            value.BaseType,
-            members);
+        return new SemanticInterface(value.Name, value.BaseType, members) { InterfaceId = value.InterfaceId };
     }
 
     private static SemanticMember BuildMember(DelphiClassMember member)

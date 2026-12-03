@@ -123,10 +123,7 @@ public static class SemanticAnalyzer
     {
         var members = value.Members.Select(AnalyzeMember).ToList();
 
-        return new SemanticInterface(
-            value.Name,
-            value.BaseType,
-            members);
+        return new SemanticInterface(value.Name, value.BaseType, members) { InterfaceId = value.InterfaceId };
     }
 
     private static SemanticMember AnalyzeMember(DelphiClassMember member)

@@ -717,6 +717,14 @@ if (MatchKeyword("interface"))
         ExpectSymbol(")");
     }
 
+    Guid? interfaceId = null;
+    if (MatchSymbol("["))
+    {
+        if (Guid.TryParse(Current().Text.Trim('\''), out var id)) interfaceId = id;
+        while (!IsEnd() && !PeekSymbol("]")) Advance();
+        MatchSymbol("]");
+    }
+
     var members =
         new List<DelphiClassMember>();
 
@@ -833,7 +841,7 @@ if (MatchKeyword("interface"))
         new DelphiInterface(
             name,
             baseType,
-            members));
+            members) { InterfaceId = interfaceId });
 
     continue;
 }

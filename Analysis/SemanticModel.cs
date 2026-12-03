@@ -27,7 +27,10 @@ public sealed record SemanticInterface(
     string Name,
     string? BaseType,
     IReadOnlyList<SemanticMember> Members
-);
+)
+{
+    public Guid? InterfaceId { get; init; }
+}
 
 public enum SemanticMemberKind
 {

@@ -206,6 +206,37 @@ internal static class DelphiWindows
     public const byte FF_DONTCARE = 0;
 
     public const int SM_CXSCREEN = 0, SM_CYSCREEN = 1, SM_CYCAPTION = 4;
+    [DllImport("user32.dll", EntryPoint = "MessageBoxW", ExactSpelling = true, CharSet = CharSet.Unicode)]
+    public static extern int MessageBox(IntPtr owner, string text, string caption, int flags);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowTextW", ExactSpelling = true, CharSet = CharSet.Unicode)]
+    public static extern bool SetWindowText(IntPtr window, string title);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern int ToAscii(uint key, uint scan, byte[] state, out ushort characters, uint flags);
+
+    public static int TranslateKey(int key, int scan, byte[] state) =>
+        ToAscii((uint)key, (uint)scan, state, out ushort characters, 0) > 0 ? characters : 0;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private unsafe struct MidiOutCaps
+    {
+        public ushort Manufacturer, Product;
+        public uint DriverVersion;
+        public fixed char Name[32];
+        public ushort Technology, Voices, Notes, ChannelMask;
+        public uint Support;
+    }
+
+    [DllImport("winmm.dll", EntryPoint = "midiOutGetNumDevs", ExactSpelling = true)]
+    public static extern uint MidiDeviceCount();
+
+    [DllImport("winmm.dll", EntryPoint = "midiOutGetDevCapsW", ExactSpelling = true)]
+    private static extern uint GetMidiCaps(UIntPtr index, out MidiOutCaps caps, uint size);
+
+    public static unsafe bool IsSoftwareSynth(int index) =>
+        GetMidiCaps((UIntPtr)(uint)index, out var caps, (uint)sizeof(MidiOutCaps)) == 0 && caps.Technology == 7;
+
     public const int SM_CXFIXEDFRAME = 7, SM_CYFIXEDFRAME = 8;
     public const int WS_POPUP = unchecked((int)0x80000000), WS_VISIBLE = 0x10000000;
     public const int WS_CAPTION = 0x00C00000, WS_SYSMENU = 0x00080000, WS_MINIMIZEBOX = 0x00020000;

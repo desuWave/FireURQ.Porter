@@ -115,3 +115,63 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Publish compiled standalone
+        uses: actions/upload-artifact@v4
+        with:
+          name: FireURQ-Standalone-net8
+          path: |
+            Standalone/FireURQ/bin/Release/net8.0/FireURQ.dll
+            Standalone/FireURQ/bin/Release/net8.0/FireURQ.deps.json
+            Standalone/FireURQ/bin/Release/net8.0/FireURQ.runtimeconfig.json
+          if-no-files-found: error
+
+  windows-smoke:
+    needs: verify
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: FireURQ-Standalone-net8
+      - name: Verify command-line entry point and application initialization
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          dotnet FireURQ.dll
+          if ($LASTEXITCODE -ne 2) { throw "Expected the usage exit code" }
+          $assembly = [Reflection.Assembly]::LoadFrom((Resolve-Path FireURQ.dll).Path)
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class WindowCheck {
+              [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr window);
+              [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+          }
+          '@
+          $app = [Tf2Application]::new()
+          $app.Create("smoke.qst", $false, $false)
+          try {
+            if ($app.QuestFileName -ne "smoke.qst") { throw "Quest path changed during initialization" }
+            if ([d2dCoreModule]::gD2DE.ScreenWidth -ne 800) { throw "Unexpected display width" }
+            $core = [d2dCoreModule]::gD2DE
+            $core.SoundOn = $false
+            $core.LogFileName = Join-Path $env:RUNNER_TEMP "FireURQ-window.log"
+            if (-not $core.System_Start()) { throw "Engine startup failed" }
+            try {
+              $window = $core.WHandle
+              if (-not [WindowCheck]::IsWindow($window) -or -not [WindowCheck]::IsWindowVisible($window)) { throw "No visible game window" }
+              if (-not $core.Gfx_BeginScene($null)) { throw "Could not begin a frame" }
+              $core.Gfx_Clear([uint32]4278190080)
+              $core.Gfx_EndScene()
+              Write-Host "Created a visible FireURQ window and submitted a Direct3D frame."
+            } finally { $core.System_Shutdown() }
+            if ([WindowCheck]::IsWindow($window)) { throw "Game window remained open" }
+          } finally {
+            if ($core -and (Test-Path $core.LogFileName)) { Get-Content $core.LogFileName }
+            $app.Destroy()
+          }
+          exit 0
