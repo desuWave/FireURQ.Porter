@@ -283,6 +283,8 @@ public sealed class DelphiToCSharpTranslator
                         && upper < int.MaxValue && localType.EndsWith("[]", StringComparison.Ordinal)
                         && !localType[..^2].Contains('['))
                         initializer = $"new {localType[..^2]}[{upper + 1}]";
+                    if (_unitName == "f2ScnSaveLoad" && localType == "Td2dFramedTextButton[]" && variable.Name == "l_Buttons")
+                        initializer = "new Td2dFramedTextButton[cMaxSlotsNum + 1]";
                     if (localType == "Tf2DecorParams" && _unitName?.Equals("f2Interpreter", StringComparison.OrdinalIgnoreCase) == true)
                         initializer = "new Tf2DecorParams { rData = new Variant[cMaxDecorParams + 1] }";
                     builder.AppendLine($"    {localType} {variable.Name} = {initializer};");
@@ -1934,6 +1936,7 @@ public sealed class DelphiToCSharpTranslator
             string mappedSource = MapType(sourceType);
             if (mappedSource == "Variant")
             {
+                if (mappedExpected == "byte") return $"global::System.Convert.ToByte(({translated}).ToInt64())";
                 if (mappedExpected == "long") return $"({translated}).ToInt64()";
                 if (mappedExpected == "float") return $"((float)(double)({translated}))";
                 if (mappedExpected is "int" or "uint")
@@ -2216,6 +2219,10 @@ public sealed class DelphiToCSharpTranslator
             receiverName = member.ResolvedName;
             unitName = member.DeclaringUnitName ?? _unitName;
         }
+        if (receiverName is null && receiver.Kind == ExpressionParser.ExpressionKind.Identifier &&
+            _resolver.FindMember(receiver.Text, target.Children[1].Text, _unitName, argumentCount) is { Member.IsClassMethod: true } &&
+            _resolver.ResolveDeclarationKind(receiver.Text, _unitName) == "Class")
+            receiverName = receiver.Text;
         return receiverName is null
             ? null
             : _resolver.ResolveFunctionMember(receiverName, target.Children[1].Text, unitName, argumentCount);
@@ -2377,6 +2384,13 @@ public sealed class DelphiToCSharpTranslator
         {
             if (expression.Children.Count == 2 && builtin.Text.Equals("UpCase", StringComparison.OrdinalIgnoreCase))
                 return "Char";
+            if (expression.Children.Count == 4 && builtin.Text.Equals("Copy", StringComparison.OrdinalIgnoreCase))
+            {
+                string? input = ResolveExpressionType(expression.Children[1]) ?? ResolveUnaryMemberType(expression.Children[1])?.ResolvedName;
+                if (MapType(input) is "AnsiString" or "string") return input;
+            }
+            if (expression.Children.Count == 3 && builtin.Text.Equals("StrToIntDef", StringComparison.OrdinalIgnoreCase))
+                return "Integer";
             if (expression.Children.Count == 3 && builtin.Text.Equals("StrToInt64Def", StringComparison.OrdinalIgnoreCase))
                 return "Int64";
         }
@@ -2652,6 +2666,13 @@ public sealed class DelphiToCSharpTranslator
             return translated;
 
         string target = TranslateExpression(expression.Children[0]);
+        string? receiverType = ResolveExpressionType(expression.Children[0]) ?? ResolveUnaryMemberType(expression.Children[0])?.ResolvedName;
+        if (receiverType is not null && _resolver?.FindMember(receiverType, null, _unitName, null) is { Member: var defaultProperty } &&
+            defaultProperty.Parameters.Count == expression.Children.Count - 1)
+        {
+            var keys = expression.Children.Skip(1).Select((key, i) => TranslateExpectedValue(key, defaultProperty.Parameters[i].Type));
+            return $"{target}.{defaultProperty.Name}[{string.Join(", ", keys)}]";
+        }
         if (expression.Children.Count == 2 && PointerArrayElement(expression.Children[0]) is string element)
             return $"global::FireURQ.Runtime.DelphiSystem.ElementAt<{element}>({target}, checked((nint)({TranslateValueOperand(expression.Children[1], out _)})))";
         if (expression.Children.Count == 2 && IsManagedString(expression.Children[0]))
@@ -3036,6 +3057,28 @@ private bool TryTranslateStreamCall(
 private string TranslateCall(
     ExpressionParser.ExpressionNode expression)
 {
+    if (expression.Children.Count == 4 && expression.Children[0] is { Kind: ExpressionParser.ExpressionKind.Identifier } dateFormat &&
+        dateFormat.Text.Equals("DateTimeToString", StringComparison.OrdinalIgnoreCase) && IsRuntimeIdentifier(dateFormat.Text, 3) &&
+        expression.Children[2].Text == "'d mmm yyyy, hh:nn:ss'")
+        return $"{TranslateExpression(expression.Children[1])} = global::System.DateTime.FromOADate({TranslateExpression(expression.Children[3])}).ToString(\"d MMM yyyy, HH:mm:ss\", global::System.Globalization.CultureInfo.CurrentCulture)";
+    // SimpleXML accepts the full DWORD bit pattern as a signed default.
+    if (expression.Children.Count == 3 && expression.Children[0] is { Kind: ExpressionParser.ExpressionKind.MemberAccess } hexCall &&
+        hexCall.Children[1].Text.Equals("GetHexAttr", StringComparison.OrdinalIgnoreCase) &&
+        MapType(ResolveExpressionType(hexCall.Children[0]) ?? ResolveUnaryMemberType(hexCall.Children[0])?.ResolvedName) is "IXmlNode" or "TXmlNode" &&
+        expression.Children[2] is { Kind: ExpressionParser.ExpressionKind.Literal } hexLiteral &&
+        hexLiteral.Text.StartsWith('$') && uint.TryParse(hexLiteral.Text.AsSpan(1), System.Globalization.NumberStyles.HexNumber,
+            System.Globalization.CultureInfo.InvariantCulture, out uint colorBits) && colorBits > int.MaxValue)
+        return $"{TranslateExpression(hexCall)}({TranslateExpression(expression.Children[1])}, unchecked((int){TranslateExpression(hexLiteral)}))";
+
+    if (expression.Children.Count == 4 && expression.Children[0] is { Kind: ExpressionParser.ExpressionKind.Identifier } supports &&
+        supports.Text.Equals("Supports", StringComparison.OrdinalIgnoreCase) && IsRuntimeIdentifier(supports.Text, 3) &&
+        expression.Children[2] is { Kind: ExpressionParser.ExpressionKind.Identifier } contract &&
+        _resolver?.ResolveDeclarationKind(contract.Text, _unitName) == "Interface")
+    {
+        string instance = TranslateExpression(expression.Children[1]);
+        string destination = TranslateExpression(expression.Children[3]);
+        return $"(({destination} = {instance} as {contract.Text}) != null)";
+    }
     if (string.Equals(_unitName, "MD5", StringComparison.OrdinalIgnoreCase) &&
         _currentTypeContext?.EnclosingMethod.Name == "MD5Transform" && expression.Children.Count == 4)
     {
@@ -3272,6 +3315,13 @@ private string TranslateCall(
         {
             ExpressionParser.ExpressionNode destination = expression.Children[1];
             string memoryDestinationType = MapType(ResolveExpressionType(destination));
+            if (memoryDestinationType.EndsWith("[]", StringComparison.Ordinal) &&
+                expression.Children[3].Text == "0" && destination.Kind == ExpressionParser.ExpressionKind.Identifier &&
+                expression.Children[2] is { Kind: ExpressionParser.ExpressionKind.Call, Children.Count: 2 } arraySize &&
+                arraySize.Children[0].Text.Equals("SizeOf", StringComparison.OrdinalIgnoreCase) &&
+                arraySize.Children[1].Text.Equals(destination.Text, StringComparison.OrdinalIgnoreCase) &&
+                System.Text.RegularExpressions.Regex.IsMatch(ResolveExpressionType(destination) ?? "", @"^array\s*\[", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                return $"global::System.Array.Clear({TranslateExpression(destination)})";
             string destinationArgument = memoryDestinationType.EndsWith("[]", StringComparison.Ordinal)
                 ? TranslateExpression(destination)
                 : "ref " + TranslateExpression(destination);

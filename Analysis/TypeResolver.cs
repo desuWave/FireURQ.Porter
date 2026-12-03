@@ -499,7 +499,7 @@ public sealed class TypeResolver
     }
 
     internal (SemanticMember Member, string UnitName)? FindMember(
-        string receiver, string memberName, string? unitName, int? argumentCount, bool constructor = false,
+        string receiver, string? memberName, string? unitName, int? argumentCount, bool constructor = false,
         Func<SemanticMember, bool>? acceptsArguments = null)
     {
         string? context = unitName;
@@ -519,8 +519,9 @@ public sealed class TypeResolver
             var members = classType?.Members ?? interfaceType?.Members;
             if (members is not null)
             {
-                var named = members.Where(candidate =>
-                    candidate.Name.Equals(memberName, StringComparison.OrdinalIgnoreCase)).ToArray();
+                var named = members.Where(candidate => memberName is null
+                    ? classType is not null && candidate.Kind == SemanticMemberKind.Property && candidate.IsDefault
+                    : candidate.Name.Equals(memberName, StringComparison.OrdinalIgnoreCase)).ToArray();
                 if (named.Length > 0)
                 {
                     var candidates = named.Where(member =>

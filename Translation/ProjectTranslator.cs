@@ -656,6 +656,10 @@ static void ReleaseTargetResources(Td2dRenderTarget target)
                 if (call is not null)
                     translated = translated.Split('\n')[0].TrimEnd() + " => global::FireURQ.Runtime.QuestMd5." + call + ";";
             }
+            if (input.Unit.Name.Equals("f2FontLoad", StringComparison.OrdinalIgnoreCase) &&
+                function.Name == "GetFontsFolder" && function.Parameters.Count == 0)
+                translated = translated.Split('\n')[0].TrimEnd() +
+                    " => global::System.Environment.GetFolderPath(global::System.Environment.SpecialFolder.Fonts);";
             // These three Delphi entry points alias mutable AnsiString storage as raw bytes.
             // Keep the published signatures and cross into managed text after binary decoding.
             if (input.Unit.Name.Equals("furqLoader", StringComparison.OrdinalIgnoreCase) &&
@@ -728,6 +732,10 @@ static void ReleaseTargetResources(Td2dRenderTarget target)
             builder.AppendLine($"public partial class {group.Key}");
             builder.AppendLine("{");
 
+            // The Delphi allocator calls NewInstance before every descendant constructor.
+            if (input.Unit.Name.Equals("d2dClasses", StringComparison.OrdinalIgnoreCase) && group.Key == "Td2dProtoObjectPrim")
+                builder.AppendLine("    public Td2dProtoObjectPrim() { f_RefCount = 1; }");
+
             foreach (var body in group)
             {
                 SemanticFunction? function = MatchFunction(input.Unit, body.Body, input.SemanticModel);
@@ -774,6 +782,18 @@ static void ReleaseTargetResources(Td2dRenderTarget target)
                     function, group.Key, input.SemanticModel);
                 string translated = _functionTranslator.TranslateFunction(
                     function, body.Behavior, manageDestructorLifetime: true, ownerClass: group.Key);
+                if (input.Unit.Name.Equals("f2Decorators", StringComparison.OrdinalIgnoreCase) &&
+                    group.Key == "Tf2DecoratorList" && function.Name == "Create" && function.Parameters.Count == 0)
+                    translated = translated.Replace("    base.Create();", "    // CLR allocation has already initialized the TStringList base.");
+                if (function.IsClassMethod && function.Name == "Make" &&
+                    ((input.Unit.Name == "d2dSimplePicture" && group.Key == "Td2dSimplePicture") ||
+                     (input.Unit.Name == "f2PicturePool" && group.Key == "Tf2PicturePool")))
+                {
+                    string local = group.Key == "Td2dSimplePicture" ? "l_Pic" : "l_PP";
+                    // Returning the interface retains it before the Pascal finally releases the local owner.
+                    translated = "static " + translated.Replace(group.Key + ".Create;", "new " + group.Key + "();")
+                        .Replace($"result = {local};", $"((IInterface){local})._AddRef();\n        result = {local};");
+                }
                 if (input.Unit.Name.Equals("SimpleXML", StringComparison.OrdinalIgnoreCase) &&
                     group.Key == "TXmlDocument" && function.Name == "Get_XML")
                     translated = translated.Split('\n')[0].TrimEnd() + " => GetChilds().Get_XML();";

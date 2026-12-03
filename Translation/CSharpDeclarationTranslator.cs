@@ -1571,6 +1571,13 @@ public sealed class CSharpDeclarationTranslator
             System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         if (!match.Success)
             return string.Empty;
+        if (_unitName == "f2ScnSaveLoad" && match.Groups[1].Value.Contains("cMaxSlotsNum", StringComparison.OrdinalIgnoreCase))
+        {
+            if (MapType(match.Groups[2].Value) == "string")
+                return " = Enumerable.Repeat(string.Empty, cMaxSlotsNum + 1).ToArray()";
+            if (MapType(match.Groups[2].Value) == "double")
+                return " = new double[cMaxSlotsNum + 1]";
+        }
         // TPlaceArea addresses its two child rectangles by Delphi indices 1 and 2.
         if (_unitName?.Equals("f2FontGen", StringComparison.OrdinalIgnoreCase) == true &&
             System.Text.RegularExpressions.Regex.IsMatch(match.Groups[1].Value, @"^\s*1\s*\.\s*\.\s*2\s*$") && match.Groups[2].Value.Trim() == "TPlaceArea")
