@@ -3,10 +3,14 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RuntimeDir Condition="'$(ObjectRuntimeSource)' != ''">$([System.IO.Path]::GetDirectoryName('$(ObjectRuntimeSource)'))</RuntimeDir>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="$(ObjectRuntimeSource)" Condition="'$(ObjectRuntimeSource)' != ''" />
-    <Compile Include="../../Standalone/FireURQ/src/Runtime/TGPBitmap.cs" />
+    <Compile Include="$(RuntimeDir)/Streams.cs;$(RuntimeDir)/AnsiStrings.cs" />
+    <Compile Include="../../Standalone/FireURQ/src/Runtime/TGPBitmap.cs;../../Standalone/FireURQ/src/Runtime/TStreamAdapter.cs;../../Standalone/FireURQ/src/Runtime/SimpleXmlBase64.cs" />
   </ItemGroup>
   <Target Name="CheckObjectRuntime" BeforeTargets="CoreCompile">
     <Error Condition="!Exists('$(ObjectRuntimeSource)')" Text="Set ObjectRuntimeSource to the generated __runtime/TObject.cs file." />

@@ -82,8 +82,12 @@ public sealed class TGPBitmap : TObject
     public int Save(string filename, in Guid encoder) =>
         GdiPlusFontBitmaps.GdipSaveImageToFile(Handle, filename, in encoder, IntPtr.Zero);
 
-    public int Save(IStream stream, in Guid encoder) =>
-        GdiPlusFontBitmaps.GdipSaveImageToStream(Handle, stream, in encoder, IntPtr.Zero);
+    public int Save(IStream stream, in Guid encoder)
+    {
+        int status = GdiPlusFontBitmaps.GdipSaveImageToStream(Handle, stream, in encoder, IntPtr.Zero);
+        GdiPlusFontBitmaps.Check(status);
+        return status;
+    }
 
     public override void Destroy()
     {
@@ -138,6 +142,15 @@ public sealed class TGPGraphics : TObject
 
 internal static class GdiPlusFontBitmaps
 {
+    internal static readonly Guid PngEncoder = new("557CF406-1A04-11D3-9A73-0000F81EF32E");
+
+    public static int GetEncoderClsid(string mime, out Guid encoder)
+    {
+        bool png = string.Equals(mime, "image/png", StringComparison.OrdinalIgnoreCase);
+        encoder = png ? PngEncoder : Guid.Empty;
+        return png ? 0 : -1;
+    }
+
     public const int Ok = 0;
     public const int PixelFormat32bppARGB = 0x0026200A;
     public const uint ImageLockModeRead = 1;

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Xml.Linq;
 using System.Runtime.InteropServices;
 using FireURQ.Runtime;
 using static FireURQ.Runtime.GdiPlusFontBitmaps;
@@ -41,9 +42,32 @@ try
             string png = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".png");
             try
             {
-                Check(atlas.Save(png, new Guid("557CF406-1A04-11D3-9A73-0000F81EF32E")));
+                if (GetEncoderClsid("image/png", out Guid encoder) < 0)
+                    throw new InvalidDataException("PNG encoder lookup failed.");
+                Check(atlas.Save(png, encoder));
                 if (!File.ReadAllBytes(png).AsSpan().StartsWith(Convert.FromHexString("89504E470D0A1A0A")))
                     throw new InvalidDataException("GDI+ did not write a PNG atlas.");
+
+                var memory = TMemoryStream.Create();
+                try
+                {
+                    Check(atlas.Save(TStreamAdapter.Create(memory), encoder));
+                    string encoded = SimpleXmlBase64.Encode(memory.Memory, checked((int)memory.Size), 0);
+                    var xml = new XElement("bitmapfont", new XElement("png", encoded));
+                    byte[] restored = Convert.FromBase64String(XElement.Parse(xml.ToString()).Element("png")!.Value);
+                    File.WriteAllBytes(png, restored);
+                }
+                finally { memory.Free(); }
+
+                Check(GdipLoadImageFromFile(png, out IntPtr decoded));
+                try
+                {
+                    Check(GdipBitmapGetPixel(decoded, 2, 2, out int glyphPixel));
+                    Check(GdipBitmapGetPixel(decoded, 0, 0, out int background));
+                    if (glyphPixel != ink || (background >>> 24) != 0)
+                        throw new InvalidDataException("XML PNG changed the glyph color or background alpha.");
+                }
+                finally { GdiPlusFontBitmaps.GdipDisposeImage(decoded); }
             }
             finally { File.Delete(png); }
         }
@@ -54,3 +78,8 @@ try
 finally { source.Free(); }
 
 Console.WriteLine("FireURQ font bitmap lock, crop, draw and PNG checks passed.");
+
+[DllImport("gdiplus.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+static extern int GdipLoadImageFromFile(string path, out IntPtr image);
+[DllImport("gdiplus.dll", ExactSpelling = true)]
+static extern int GdipBitmapGetPixel(IntPtr image, int x, int y, out int color);

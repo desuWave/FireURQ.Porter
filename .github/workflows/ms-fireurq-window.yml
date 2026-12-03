@@ -4,6 +4,10 @@ on:
     branches: [chan989/ms-fireurq-standalone]
     paths:
       - Standalone/FireURQ/src/Runtime/DelphiWindows.cs
+      - Standalone/FireURQ/src/Runtime/TGPBitmap.cs
+      - Standalone/FireURQ/src/Runtime/TStreamAdapter.cs
+      - Standalone/FireURQ/src/Runtime/SimpleXmlBase64.cs
+      - Tools/FontBitmapRegression/**
       - Tools/WindowsScalarRegression/**
       - .github/workflows/ms-fireurq-window.yml
   workflow_dispatch:
@@ -20,3 +24,20 @@ jobs:
           dotnet-version: 8.0.x
       - name: Exercise Win32 window lifecycle
         run: dotnet run -c Release --project Tools/WindowsScalarRegression/WindowsScalarRegression.csproj
+      - uses: actions/checkout@v4
+        with:
+          repository: fireton/fireurq
+          ref: 62b8a45f205c92a014c7144c8b59d4c75caa5973
+          path: .fireurq-work/fireurq-master
+          persist-credentials: false
+      - name: Exercise the font atlas PNG stream on Windows
+        shell: pwsh
+        run: |
+          dotnet build FireURQ.Porter.csproj -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Push-Location .fireurq-work
+          try {
+            dotnet ../bin/Release/net8.0/FireURQ.Porter.dll --analyze "$PWD/fireurq-master"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          } finally { Pop-Location }
+          dotnet run -c Release --project Tools/FontBitmapRegression "-p:ObjectRuntimeSource=$PWD/.fireurq-work/translation-output/__runtime/TObject.cs"

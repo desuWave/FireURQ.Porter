@@ -2997,6 +2997,10 @@ private string TranslateCall(
         expression.Children[4].Text == "1" && expression.Children[6].Text == "1")
         return $"{TranslateExpression(outputWord.Children[0])} = global::SimpleXmlBinaryEncoding.DecodeAnsiByte({TranslateExpression(inputByte.Children[0])})";
 
+    if (_unitName?.Equals("f2FontGen", StringComparison.OrdinalIgnoreCase) == true &&
+        expression.Children.Count == 3 && expression.Children[0].Text.Equals("GetEncoderClsid", StringComparison.OrdinalIgnoreCase))
+        return $"GetEncoderClsid({TranslateExpression(expression.Children[1])}, out {TranslateExpression(expression.Children[2])})";
+
     // A Delphi font embeds its PNG in an ANSI binary string. Borrow a native
     // pointer only for the synchronous texture creation call.
     if (_unitName?.Equals("d2dFont", StringComparison.OrdinalIgnoreCase) == true &&
