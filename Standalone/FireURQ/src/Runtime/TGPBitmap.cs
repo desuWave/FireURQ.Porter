@@ -159,10 +159,10 @@ internal static class GdiPlusFontBitmaps
     public static TGpRect MakeRect(int x, int y, int width, int height) =>
         new() { X = x, Y = y, Width = width, Height = height };
 
-    internal static void Check(int status)
+    internal static void Check(int status, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(status))] string? operation = null)
     {
         if (status != Ok)
-            throw new InvalidDataException($"GDI+ bitmap status {status}.");
+            throw new InvalidDataException($"GDI+ status {status} from {operation}.");
     }
 
     [StructLayout(LayoutKind.Sequential)]

@@ -9,7 +9,9 @@ internal static class FontAtlasChecks
         byte[] bytes = File.ReadAllBytes(path);
         try
         {
+            Console.WriteLine($"Rasterizing {Path.GetFileName(path)} from file ({bytes.Length} bytes).");
             font.Build(path, 24, IntPtr.Zero, 0, 0.6, 0.4);
+            Console.WriteLine($"Packing {font.f_Letters.Size} glyphs from {font.Name}.");
             string first = Inspect(font);
             fixed (byte* pointer = bytes)
                 font.Build("", 24, (IntPtr)pointer, (uint)bytes.Length, 0.6, 0.4);
@@ -27,6 +29,7 @@ internal static class FontAtlasChecks
     private static unsafe string Inspect(TfgFont font)
     {
         var document = font.GetXML();
+        Console.WriteLine($"Inspecting {font.f_TexWidth}x{font.f_TexHeight} atlas.");
         var root = document.DocumentElement;
         var properties = root.NeedChild("properties");
         if (properties.GetIntAttr("size") != 24 || properties.GetIntAttr("space") < 1 ||

@@ -111,7 +111,8 @@ Console.WriteLine("SimpleXML managed Variant checks passed.");
 
 #if TEST_XML_SOURCE
 #if TEST_FONT_ATLAS
-FontAtlasChecks.Run(args[0]);
+try { FontAtlasChecks.Run(args[0]); }
+catch (Exception ex) { Console.Error.WriteLine(ex); throw; }
 #endif
 Base64Checks.Run();
 XmlSubtreeChecks.Run();
