@@ -29,8 +29,8 @@ public partial class TfgFont
                 var families = new IntPtr[1];
                 Check(GdipGetFontCollectionFamilyList(collection, 1, families, out int found));
                 if (found != 1) throw new InvalidDataException("Font has no usable family.");
+                // The private collection owns the family returned by GetFontCollectionFamilyList.
                 IntPtr family = families[0];
-                scope.Add(() => GdipDeleteFontFamily(family));
                 int style = 0;
                 for (; style <= 3; style++)
                 {
@@ -173,9 +173,6 @@ internal static class FontOutlineNative
 
     [DllImport("gdiplus.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
     internal static extern int GdipGetFontCollectionFamilyList(IntPtr collection, int capacity, [Out] IntPtr[] families, out int count);
-
-    [DllImport("gdiplus.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
-    internal static extern int GdipDeleteFontFamily(IntPtr family);
 
     [DllImport("gdiplus.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
     internal static extern int GdipIsStyleAvailable(IntPtr family, int style, out int available);
