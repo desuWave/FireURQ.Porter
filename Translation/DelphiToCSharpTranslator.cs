@@ -2557,6 +2557,11 @@ public sealed class DelphiToCSharpTranslator
         if (ResolveIndexedProperty(index) is { } property)
             return property.Type;
 
+        if (index.Children[0] is { Kind: ExpressionParser.ExpressionKind.MemberAccess } entries &&
+            entries.Children.Count == 2 && entries.Children[1].Text.Equals("Variants", StringComparison.OrdinalIgnoreCase) &&
+            MapType(ResolveExpressionType(entries.Children[0]) ?? ResolveUnaryMemberType(entries.Children[0])?.ResolvedName) == "IJclStringList")
+            return "Variant";
+
         ExpressionParser.ExpressionNode array = index.Children[0];
         string? arrayType =
             ResolveExpressionType(array) ??
@@ -3000,6 +3005,23 @@ private string TranslateCall(
     if (_unitName?.Equals("f2FontGen", StringComparison.OrdinalIgnoreCase) == true &&
         expression.Children.Count == 3 && expression.Children[0].Text.Equals("GetEncoderClsid", StringComparison.OrdinalIgnoreCase))
         return $"GetEncoderClsid({TranslateExpression(expression.Children[1])}, out {TranslateExpression(expression.Children[2])})";
+
+    if (_unitName?.Equals("furqContext", StringComparison.OrdinalIgnoreCase) == true &&
+        expression.Children.Count == 3 &&
+        expression.Children[0] is { Kind: ExpressionParser.ExpressionKind.MemberAccess } streamCallTarget &&
+        expression.Children[2] is { Kind: ExpressionParser.ExpressionKind.Call } digestSize &&
+        digestSize.Children.Count == 2 && digestSize.Children[0].Text.Equals("SizeOf", StringComparison.OrdinalIgnoreCase) &&
+        digestSize.Children[1].Text.Equals("TMD5Digest", StringComparison.OrdinalIgnoreCase))
+    {
+        string operation = streamCallTarget.Children[1].Text;
+        if (operation.Equals("ReadBuffer", StringComparison.OrdinalIgnoreCase) ||
+            operation.Equals("WriteBuffer", StringComparison.OrdinalIgnoreCase))
+        {
+            string argument = TranslateExpression(expression.Children[1]);
+            string buffer = operation.Equals("ReadBuffer", StringComparison.OrdinalIgnoreCase) ? "ref " + argument : argument;
+            return $"{TranslateExpression(streamCallTarget.Children[0])}.{operation}({buffer}, global::System.Runtime.InteropServices.Marshal.SizeOf<TMD5Digest>())";
+        }
+    }
 
     // A Delphi font embeds its PNG in an ANSI binary string. Borrow a native
     // pointer only for the synchronous texture creation call.

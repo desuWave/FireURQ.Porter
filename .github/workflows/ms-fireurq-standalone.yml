@@ -79,7 +79,9 @@ jobs:
       - name: Verify generated quest decoders
         env:
           DOTNET_ROLL_FORWARD: LatestMajor
-        run: dotnet run -c Release --project Tools/QuestDecoderRegression/QuestDecoderRegression.csproj
+        run: |
+          node Tools/QuestDecoderRegression/select-code.mjs .fireurq-work/translation-output "$RUNNER_TEMP/QuestCode.cs"
+          dotnet run -c Release --project Tools/QuestDecoderRegression/QuestDecoderRegression.csproj -p:CodeProbe="$RUNNER_TEMP/QuestCode.cs"
 
       - name: Build generated standalone
         id: standalone

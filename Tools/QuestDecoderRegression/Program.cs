@@ -8,6 +8,10 @@ static void Check(string name, bool condition)
     Console.WriteLine("[PASS] " + name);
 }
 
+#if TEST_QUEST_CODE
+QuestCodeChecks.Run();
+#endif
+
 IntPtr source = Marshal.AllocHGlobal(258);
 IntPtr target = IntPtr.Zero;
 try

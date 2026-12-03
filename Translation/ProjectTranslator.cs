@@ -722,6 +722,10 @@ static void ReleaseTargetResources(Td2dRenderTarget target)
                     group.Key == "TfgFont" && function.Name == "Build")
                     continue; // Windows private-font outlines are rasterized in FontAtlasBuilder.
 
+                if (input.Unit.Name.Equals("furqContext", StringComparison.OrdinalIgnoreCase) &&
+                    group.Key == "TFURQCode" && function.Name == "CalcSourceHash")
+                    continue; // Hash the decoded quest lines through the release encoding in QuestSourceHash.
+
                 // Route base-typed Windows context output to the text buffer.
                 if (input.SemanticModel.Name.Equals("furqContext", StringComparison.OrdinalIgnoreCase) &&
                     group.Key.Equals("TFURQWinContext", StringComparison.OrdinalIgnoreCase) &&
@@ -794,10 +798,8 @@ static void ReleaseTargetResources(Td2dRenderTarget target)
     {
         // Delphi string offsets are one-based, and Delete mutates its argument.
         return source
-            .Replace("uint l_OpenPos;", "")
-            .Replace("uint l_ClosePos;", "")
-            .Replace("uint l_Pos;", "int l_Pos;")
-            .Replace("uint l_Pos2;", "int l_Pos2;")
+            .Replace("uint l_Pos = default!;", "int l_Pos = default!;")
+            .Replace("uint l_Pos2 = default!;", "int l_Pos2 = default!;")
             .Replace("l_Pos = Pos(\"*/\", l_Str);", "l_Pos = l_Str.IndexOf(\"*/\", StringComparison.Ordinal) + 1;")
             .Replace("l_Pos = Pos(\"/*\", l_Str);", "l_Pos = l_Str.IndexOf(\"/*\", StringComparison.Ordinal) + 1;")
             .Replace("l_Pos = Pos(\";\", aList[I]);", "l_Pos = aList[I].IndexOf(';') + 1;")
@@ -812,9 +814,6 @@ static void ReleaseTargetResources(Td2dRenderTarget target)
             .Replace("Pred(l_Includes.Count)", "(l_Includes.Count - 1)")
             .Replace("AnsiReplaceStr(f_Source[I], '\\t', \"    \")", "f_Source[I].Replace(\"\\t\", \"    \")")
             .Replace("Length(l_Str)", "l_Str.Length")
-            .Replace("for (J = 1; J <= l_Len; J++)", "var chars = l_Str.ToCharArray();\n        for (J = 0; J < l_Len; J++)")
-            .Replace("l_Str[J]", "chars[J]")
-            .Replace("TrimLeft(l_Str)", "new string(chars).TrimStart()")
             .Replace("AnsiStartsStr(\":\", l_Str)", "l_Str.StartsWith(\":\", StringComparison.Ordinal)")
             .Replace("Delete(l_Str, 1, 1);", "l_Str = l_Str[1..];")
             .Replace("Trim(l_Str)", "l_Str.Trim()")
@@ -824,7 +823,7 @@ static void ReleaseTargetResources(Td2dRenderTarget target)
             .Replace("Copy(l_Label, 5, MaxInt)", "l_Label[Math.Min(4, l_Label.Length)..]")
             .Replace("Trim(Copy(l_Str, 10, MaxInt))", "l_Str[Math.Min(9, l_Str.Length)..].Trim()")
             .Replace("aLoadProc(aOneFileName)", "aLoadProc(aOneFilename)")
-            .Replace("ExtractFilePath(aFilename)", "System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(aFilename))!")
+            .Replace("ExtractFilePath(__captured0_aFilename)", "System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(__captured0_aFilename))!")
             .Replace("ExtractFilePath(aOneFilename)", "System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(aOneFilename))!")
             .Replace("ExtractRelativePath(l_BasePath, aOneFilename)", "System.IO.Path.GetRelativePath(l_BasePath, aOneFilename)")
             .Replace("(l_Path + l_Includes[I])", "System.IO.Path.Combine(l_Path, l_Includes[I])");

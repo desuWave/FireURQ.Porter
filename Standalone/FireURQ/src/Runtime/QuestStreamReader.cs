@@ -8,7 +8,7 @@ namespace FireURQ.Runtime;
 internal static class QuestStreamReader
 {
     // The Russian FireURQ release and its QST fixtures use Windows-1251.
-    private static readonly Encoding QuestEncoding = CodePagesEncodingProvider.Instance.GetEncoding(1251)!;
+    internal static readonly Encoding QuestEncoding = CodePagesEncodingProvider.Instance.GetEncoding(1251)!;
 
     internal static string FURQLoadQST(TStream stream) =>
         QuestEncoding.GetString(ReadRemaining(stream));

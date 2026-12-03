@@ -15,4 +15,10 @@
     <Compile Include="$(FireURQSourceRoot)/fireurq-master/furqDecoders.cs" />
     <Compile Include="$(FireURQSourceRoot)/__runtime/AnsiStrings.cs;$(FireURQSourceRoot)/__runtime/Variant.cs;$(FireURQSourceRoot)/__runtime/Streams.cs;$(FireURQSourceRoot)/__runtime/TObject.cs;$(FireURQSourceRoot)/__runtime/JclStringLists.cs;$(FireURQSourceRoot)/__runtime/StringListCommon.cs" />
   </ItemGroup>
+  <PropertyGroup Condition="'$(CodeProbe)' != ''">
+    <DefineConstants>$(DefineConstants);TEST_QUEST_CODE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(CodeProbe)' != ''">
+    <Compile Include="$(CodeProbe);../../Standalone/FireURQ/src/Runtime/QuestSourceHash.cs" />
+  </ItemGroup>
 </Project>
