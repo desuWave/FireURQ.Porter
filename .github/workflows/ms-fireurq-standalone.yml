@@ -122,6 +122,7 @@ jobs:
           name: FireURQ-Standalone-net8
           path: |
             Standalone/FireURQ/bin/Release/net8.0/FireURQ.dll
+            Standalone/FireURQ/bin/Release/net8.0/FireURQ.pdb
             Standalone/FireURQ/bin/Release/net8.0/FireURQ.deps.json
             Standalone/FireURQ/bin/Release/net8.0/FireURQ.runtimeconfig.json
           if-no-files-found: error
@@ -170,7 +171,11 @@ jobs:
               Write-Host "Created a visible FireURQ window and submitted a Direct3D frame."
             } finally { $core.System_Shutdown() }
             if ([WindowCheck]::IsWindow($window)) { throw "Game window remained open" }
+          } catch {
+            Write-Host $_.Exception.ToString()
+            throw
           } finally {
+            if ($core -and $core.WHandle -ne [IntPtr]::Zero) { $core.System_Shutdown() }
             if ($core -and (Test-Path $core.LogFileName)) { Get-Content $core.LogFileName }
             $app.Destroy()
           }

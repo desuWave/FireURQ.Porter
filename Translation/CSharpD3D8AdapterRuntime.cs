@@ -496,7 +496,7 @@ public static class D3D8
 
         try
         {
-            return (IDirect3D8)Marshal.GetTypedObjectForIUnknown(pointer, typeof(IDirect3D8));
+            return (IDirect3D8)Marshal.GetObjectForIUnknown(pointer);
         }
         finally
         {
