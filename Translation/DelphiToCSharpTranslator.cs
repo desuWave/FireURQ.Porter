@@ -1027,17 +1027,24 @@ public sealed class DelphiToCSharpTranslator
         string comparison = descending ? ">=" : "<=";
         string increment = descending ? "--" : "++";
 
-        AppendLine(
-            builder,
-            indent,
-            $"for ({variable} = {from}; " +
-            $"{variable} {comparison} {to}; " +
-            $"{variable}{increment})");
-
-        AppendLine(
-            builder,
-            indent,
-            "{");
+        bool ansi = string.Equals(_currentTypeContext?.ResolveIdentifier(loop.Variable), "AnsiChar",
+            StringComparison.OrdinalIgnoreCase);
+        if (ansi)
+        {
+            // A byte counter would wrap from 255 to zero before the terminating comparison.
+            from = TranslateExpectedValue(loop.From, "AnsiChar");
+            to = TranslateExpectedValue(loop.To, "AnsiChar");
+            string cursor = "__ordinal_" + variable;
+            string limit = "__limit_" + variable;
+            AppendLine(builder, indent, $"for (int {cursor} = {from}, {limit} = {to}; {cursor} {comparison} {limit}; {cursor}{increment})");
+            AppendLine(builder, indent, "{");
+            AppendLine(builder, indent + 1, $"{variable} = checked((byte){cursor});");
+        }
+        else
+        {
+            AppendLine(builder, indent, $"for ({variable} = {from}; {variable} {comparison} {to}; {variable}{increment})");
+            AppendLine(builder, indent, "{");
+        }
 
         foreach (
             BehaviorAnalyzer.BehaviorStatement child
@@ -1569,6 +1576,15 @@ public sealed class DelphiToCSharpTranslator
         if (TryGetConstructorFactory(expression, 0, out string constructorFactory, out _))
             return constructorFactory + "()";
 
+        if (_unitName?.Equals("f2FontGen", StringComparison.OrdinalIgnoreCase) == true &&
+            expression.Kind == ExpressionParser.ExpressionKind.MemberAccess && expression.Children.Count == 2 &&
+            expression.Children[1].Text.Equals("Create", StringComparison.OrdinalIgnoreCase))
+        {
+            if (expression.Children[0].Text.Equals("TfgLetter", StringComparison.OrdinalIgnoreCase))
+                return "new TfgLetter()";
+            if (expression.Children[0].Text.Equals("TJclIntfArrayList", StringComparison.OrdinalIgnoreCase))
+                return "TJclIntfArrayList.Create()";
+        }
         bool isFontMemberCall =
             string.Equals(_unitName, "f2FontGen", StringComparison.OrdinalIgnoreCase) &&
             expression.Kind == ExpressionParser.ExpressionKind.MemberAccess &&
@@ -1780,6 +1796,14 @@ public sealed class DelphiToCSharpTranslator
         if (MapType(expectedType) == "char" && value.Kind == ExpressionParser.ExpressionKind.Literal &&
             TryTranslatePascalStringLiteral(value.Text, out string character, preferChar: true))
             return character;
+
+        if (string.Equals(expectedType, "AnsiChar", StringComparison.OrdinalIgnoreCase) &&
+            value.Kind == ExpressionParser.ExpressionKind.Literal && value.Text.Length == 3 &&
+            value.Text[0] == '\'' && value.Text[2] == '\'')
+        {
+            byte code = CodePagesEncodingProvider.Instance.GetEncoding(1251)!.GetBytes(value.Text.Substring(1, 1))[0];
+            return code.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
 
         string mappedExpected = MapType(expectedType);
         if (mappedExpected is "byte" or "uint" && value.Kind == ExpressionParser.ExpressionKind.Call &&
@@ -2963,6 +2987,15 @@ private string TranslateCall(
             if (IsNilLiteral(expression.Children[i + 1])) windowArguments[i] = "global::System.IntPtr.Zero";
         return $"global::FireURQ.Runtime.DelphiWindows.CreateWindowEx({string.Join(", ", windowArguments)})";
     }
+
+    if (_unitName?.Equals("f2FontGen", StringComparison.OrdinalIgnoreCase) == true &&
+        expression.Children.Count == 7 && expression.Children[0].Text.Equals("MultiByteToWideChar", StringComparison.OrdinalIgnoreCase) &&
+        expression.Children[1].Text.Equals("CP_ACP", StringComparison.OrdinalIgnoreCase) &&
+        expression.Children[2].Text.Equals("MB_PRECOMPOSED", StringComparison.OrdinalIgnoreCase) &&
+        expression.Children[3] is { Kind: ExpressionParser.ExpressionKind.AddressOf } inputByte &&
+        expression.Children[5] is { Kind: ExpressionParser.ExpressionKind.AddressOf } outputWord &&
+        expression.Children[4].Text == "1" && expression.Children[6].Text == "1")
+        return $"{TranslateExpression(outputWord.Children[0])} = global::SimpleXmlBinaryEncoding.DecodeAnsiByte({TranslateExpression(inputByte.Children[0])})";
 
     // A Delphi font embeds its PNG in an ANSI binary string. Borrow a native
     // pointer only for the synchronous texture creation call.

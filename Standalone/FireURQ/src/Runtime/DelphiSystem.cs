@@ -29,6 +29,7 @@ internal static class DelphiSystem
         return System.Runtime.InteropServices.Marshal.SizeOf<T>();
     }
 
+    public static int Ord(byte value) => value;
     public static int Ord(char value) => value;
     public static int Ord(string value) => char.Parse(value);
     public static int Ord(bool value) => value ? 1 : 0;

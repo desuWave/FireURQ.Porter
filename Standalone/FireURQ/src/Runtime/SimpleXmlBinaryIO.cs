@@ -183,6 +183,13 @@ public sealed class TStrXmlWriter : TBinXmlWriter
 internal static class SimpleXmlBinaryEncoding
 {
     internal static ReadOnlySpan<byte> Signature => "< binary-xml >"u8;
+    internal static ushort DecodeAnsiByte(byte value)
+    {
+        Span<char> output = stackalloc char[1];
+        Ansi.GetChars(new ReadOnlySpan<byte>(in value), output);
+        return output[0];
+    }
+
     internal static Encoding Ansi => CodePage.Value;
 
     private static readonly Lazy<Encoding> CodePage = new(() =>

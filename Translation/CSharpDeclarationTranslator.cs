@@ -1562,6 +1562,10 @@ public sealed class CSharpDeclarationTranslator
             System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         if (!match.Success)
             return string.Empty;
+        // TPlaceArea addresses its two child rectangles by Delphi indices 1 and 2.
+        if (_unitName?.Equals("f2FontGen", StringComparison.OrdinalIgnoreCase) == true &&
+            System.Text.RegularExpressions.Regex.IsMatch(match.Groups[1].Value, @"^\s*1\s*\.\s*\.\s*2\s*$") && match.Groups[2].Value.Trim() == "TPlaceArea")
+            return " = new TPlaceArea[3]";
         var dimensions = match.Groups[1].Value.Split(',')
             .Select(domain => _resolver.GetEnumerationLength(domain.Trim(), _unitName)).ToArray();
         string elementType = MapType(match.Groups[2].Value);
