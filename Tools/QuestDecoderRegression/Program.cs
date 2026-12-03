@@ -10,6 +10,7 @@ static void Check(string name, bool condition)
 
 #if TEST_QUEST_CODE
 QuestCodeChecks.Run();
+Md5Checks.Run();
 InventoryFixture.CheckDisplay();
 MediaFixture.CheckCommands();
 var lexer = TfurqLexer.__New_Create<TfurqLexer>();

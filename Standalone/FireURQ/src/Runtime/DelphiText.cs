@@ -283,12 +283,8 @@ internal static class DelphiText
                 'd' => FormatDecimal(value, precision),
                 'u' => Convert.ToUInt64(value, System.Globalization.CultureInfo.InvariantCulture)
                     .ToString(System.Globalization.CultureInfo.InvariantCulture),
-                'x' => Convert.ToUInt64(value, System.Globalization.CultureInfo.InvariantCulture)
-                    .ToString(precision >= 0 ? $"x{precision}" : "x",
-                        System.Globalization.CultureInfo.InvariantCulture),
-                'X' => Convert.ToUInt64(value, System.Globalization.CultureInfo.InvariantCulture)
-                    .ToString(precision >= 0 ? $"X{precision}" : "X",
-                        System.Globalization.CultureInfo.InvariantCulture),
+                'x' or 'X' => HexBits(value).ToString(precision >= 0 ? $"X{precision}" : "X",
+                    System.Globalization.CultureInfo.InvariantCulture),
                 's' => Convert.ToString(value, System.Globalization.CultureInfo.CurrentCulture) ?? string.Empty,
                 'f' => Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture)
                     .ToString(precision >= 0 ? $"F{precision}" : "F",
@@ -306,6 +302,15 @@ internal static class DelphiText
 
         return result.ToString();
     }
+
+    private static ulong HexBits(object? value) => value switch
+    {
+        long number => unchecked((ulong)number),
+        int number => unchecked((uint)number),
+        short number => unchecked((uint)number),
+        sbyte number => unchecked((uint)number),
+        _ => Convert.ToUInt64(value, System.Globalization.CultureInfo.InvariantCulture)
+    };
 
     private static string FormatDecimal(object? value, int precision)
     {

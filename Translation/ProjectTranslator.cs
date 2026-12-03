@@ -641,6 +641,21 @@ static void ReleaseTargetResources(Td2dRenderTarget target)
             }
 
             string translated = _functionTranslator.TranslateFunction(function, body.Behavior);
+            if (input.Unit.Name.Equals("MD5", StringComparison.OrdinalIgnoreCase))
+            {
+                string? call = function.Name switch
+                {
+                    "MD5Init" => "Init(ref Context)",
+                    "MD5Update" => "Update(ref Context, Input, InputLen)",
+                    "MD5Final" => "Finish(ref Digest, ref Context)",
+                    "MD5Stream" => "FromStream(Stream)",
+                    "MD5String" => "FromString(S)",
+                    "MD5Buffer" => "FromBuffer(Buffer, Size)",
+                    _ => null
+                };
+                if (call is not null)
+                    translated = translated.Split('\n')[0].TrimEnd() + " => global::FireURQ.Runtime.QuestMd5." + call + ";";
+            }
             // These three Delphi entry points alias mutable AnsiString storage as raw bytes.
             // Keep the published signatures and cross into managed text after binary decoding.
             if (input.Unit.Name.Equals("furqLoader", StringComparison.OrdinalIgnoreCase) &&
@@ -672,6 +687,19 @@ static void ReleaseTargetResources(Td2dRenderTarget target)
                 function.Name.Equals("GetLinkRegEx", StringComparison.OrdinalIgnoreCase)
                 ? "private static "
                 : "public static ";
+            if (input.Unit.Name.Equals("MD5", StringComparison.OrdinalIgnoreCase) && function.Name == "MD5Buffer")
+            {
+                builder.AppendLine("""
+    public static TMD5Digest MD5Buffer<T>(in T value, int size) where T : unmanaged =>
+        global::FireURQ.Runtime.QuestMd5.FromValue(in value, size);
+
+    public static TMD5Digest MD5Buffer<T>(T[] values, int size) where T : unmanaged =>
+        global::FireURQ.Runtime.QuestMd5.FromArray(values, size);
+
+    public static TMD5Digest MD5Buffer(IntPtr address, int size) =>
+        global::FireURQ.Runtime.QuestMd5.FromBuffer(address, size);
+""");
+            }
             builder.Append(IndentAndModifySignature(translated, modifier, 1));
             builder.AppendLine();
             translatedCount++;

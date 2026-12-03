@@ -3,7 +3,6 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 const [root, output] = process.argv.slice(2);
 const unit = readFileSync(join(root, 'fireurq-master/furqContext.cs'), 'utf8');
-const md5 = readFileSync(join(root, 'fireurq-master/MD5.cs'), 'utf8');
 const base = readFileSync(join(root, 'fireurq-master/furqBase.cs'), 'utf8');
 const expr = readFileSync(join(root, 'fireurq-master/furqExprEval.cs'), 'utf8');
 const types = readFileSync(join(root, 'fireurq-master/furqTypes.cs'), 'utf8');
@@ -19,7 +18,6 @@ writeFileSync(output, [
     'using static furqContextModule;', 'using static FireURQ.Runtime.DelphiText;',
     select(unit, /^public delegate string TFURQCodeLoadProc[^\n]+/gm, 1),
     select(unit, /^public (?:partial class TFURQCode(?:Point)?\b|interface IFURQCodePoint\b)[^\n]*\n\{[\s\S]*?^\}/gm, 5),
-    select(md5, /^\[StructLayout\([^\n]+\)\]\npublic unsafe struct TMD5Digest\b[\s\S]*?^\}/gm, 1),
     'public static class furqContextModule {',
     select(unit, /^    public const string c_s(?:UsePrefix|Include|End|CountPrefix|IdispPrefix) = [^\n]+/gm, 5), '}',
     select(expr, /^public (?:enum TfurqToken|struct TKeywordRec|partial class TfurqLexer\b[^\n]*)\n\{[\s\S]*?^\}/gm, 4),

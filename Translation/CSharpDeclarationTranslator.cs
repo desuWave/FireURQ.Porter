@@ -1911,6 +1911,15 @@ public sealed class CSharpDeclarationTranslator
         {
             if (type.VariantPart is not null)
                 return TranslateVariantRecord(type);
+            if (string.Equals(_unitName, "MD5", StringComparison.OrdinalIgnoreCase) && type.Name == "TMD5Context")
+                return """
+public unsafe struct TMD5Context
+{
+    public fixed uint state[4];
+    public fixed uint count[2];
+    public fixed byte buffer[64];
+}
+""";
 
             var builder = new StringBuilder();
             builder.AppendLine($"public struct {type.Name}");

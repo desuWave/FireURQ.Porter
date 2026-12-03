@@ -3036,6 +3036,15 @@ private bool TryTranslateStreamCall(
 private string TranslateCall(
     ExpressionParser.ExpressionNode expression)
 {
+    if (string.Equals(_unitName, "MD5", StringComparison.OrdinalIgnoreCase) &&
+        _currentTypeContext?.EnclosingMethod.Name == "MD5Transform" && expression.Children.Count == 4)
+    {
+        if (expression.Children[0].Text == "MD5Decode")
+            return "global::FireURQ.Runtime.QuestMd5.DecodeBlock(x, Buffer)";
+        if (expression.Children[0].Text == "MD5_memset")
+            return "global::System.Array.Clear(x)";
+    }
+
     if (expression.Children.Count == 2 && expression.Children[0] is { Kind: ExpressionParser.ExpressionKind.Identifier } upper &&
         upper.Text.Equals("UpCase", StringComparison.OrdinalIgnoreCase) && IsRuntimeIdentifier(upper.Text, 1))
         return $"global::FireURQ.Runtime.DelphiText.UpCase({TranslateExpectedValue(expression.Children[1], "Char")})";
