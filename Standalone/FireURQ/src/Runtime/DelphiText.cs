@@ -140,6 +140,8 @@ internal static class DelphiText
     public static char DecimalSeparator { get; set; } =
         System.Globalization.CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator[0];
 
+    public static char UpCase(char value) => value is >= 'a' and <= 'z' ? (char)(value - 'a' + 'A') : value;
+
     public static string IntToStr(long value) =>
         value.ToString(System.Globalization.CultureInfo.InvariantCulture);
 

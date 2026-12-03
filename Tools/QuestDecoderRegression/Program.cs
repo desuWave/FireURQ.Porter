@@ -11,6 +11,23 @@ static void Check(string name, bool condition)
 #if TEST_QUEST_CODE
 QuestCodeChecks.Run();
 InventoryFixture.CheckDisplay();
+MediaFixture.CheckCommands();
+var lexer = TfurqLexer.__New_Create<TfurqLexer>();
+lexer.AllowSpacesInIdent = true;
+lexer.Source = "ключ от двери and 0xFFFFFFFF else 0X2a";
+Check("Multiword quest variable", lexer.Token == TfurqToken.etIdentifier && (string)lexer.TokenValue == "ключ от двери");
+lexer.NextToken([]);
+Check("First keyword", lexer.Token == TfurqToken.etAnd);
+lexer.NextToken([]);
+Check("Unsigned hex quantity", lexer.Token == TfurqToken.etNumber && (double)lexer.TokenValue == uint.MaxValue);
+lexer.NextToken([]);
+Check("Last keyword", lexer.Token == TfurqToken.etElse);
+lexer.NextToken([]);
+Check("Uppercase hex prefix", lexer.Token == TfurqToken.etNumber && (double)lexer.TokenValue == 42);
+lexer.NextToken([]);
+Check("Expression end", lexer.Token == TfurqToken.etEOF);
+lexer.SetSourceCustom("##+1", ['#']);
+Check("Custom character set", lexer.Token == TfurqToken.etCustom && (string)lexer.TokenValue == "##");
 #endif
 
 IntPtr source = Marshal.AllocHGlobal(258);

@@ -1725,6 +1725,12 @@ public sealed class DelphiToCSharpTranslator
         {
             if (expression.Text is "=" or "<>")
             {
+                if (rhs is { Kind: ExpressionParser.ExpressionKind.Set, Children.Count: 0 } &&
+                    MapType(leftType).StartsWith("HashSet<", StringComparison.Ordinal))
+                    return $"({left}.Count {(expression.Text == "=" ? "==" : "!=")} 0)";
+                if (lhs is { Kind: ExpressionParser.ExpressionKind.Set, Children.Count: 0 } &&
+                    MapType(rightType).StartsWith("HashSet<", StringComparison.Ordinal))
+                    return $"({right}.Count {(expression.Text == "=" ? "==" : "!=")} 0)";
                 static bool IsAnsiBuffer(string? type) =>
                     type is not null && System.Text.RegularExpressions.Regex.IsMatch(type,
                         @"^array\s*\[\s*0\s*\.\.[^\]]+\]\s*of\s+AnsiChar$",
@@ -1855,6 +1861,8 @@ public sealed class DelphiToCSharpTranslator
             string? declared = ResolveExpressionType(value) ?? ResolveUnaryMemberType(value)?.ResolvedName
                 ?? ResolveUnaryFunctionTarget(value, 0)?.Type.ResolvedName;
             string source = MapType(declared);
+            if (mappedExpected == "string" && source == "char")
+                return $"({TranslateValueOperand(value, out _)}).ToString()";
             if (mappedExpected == "string" && source == "AnsiString")
                 return $"({TranslateValueOperand(value, out _)}).ToSystemText()";
             if (mappedExpected == "AnsiString" && (source == "string" ||
@@ -1875,7 +1883,7 @@ public sealed class DelphiToCSharpTranslator
             if (mappedExpected.StartsWith("HashSet<", StringComparison.Ordinal) && mappedExpected.EndsWith('>'))
             {
                 string elementType = mappedExpected[8..^1];
-                if (_resolver?.IsZeroBasedEnumeration(elementType, _unitName) == true)
+                if (elementType == "byte" || _resolver?.IsZeroBasedEnumeration(elementType, _unitName) == true)
                 {
                     string items = string.Join(", ", value.Children.Select(TranslateExpression));
                     return $"new {mappedExpected} {{ {items} }}";
@@ -2363,6 +2371,16 @@ public sealed class DelphiToCSharpTranslator
             routine.Type.IsResolved && !routine.Type.IsPointer)
             return routine.Type.ResolvedName;
 
+        if (expression.Kind == ExpressionParser.ExpressionKind.Call && expression.Children.Count > 0 &&
+            expression.Children[0] is { Kind: ExpressionParser.ExpressionKind.Identifier } builtin &&
+            IsRuntimeIdentifier(builtin.Text, expression.Children.Count - 1))
+        {
+            if (expression.Children.Count == 2 && builtin.Text.Equals("UpCase", StringComparison.OrdinalIgnoreCase))
+                return "Char";
+            if (expression.Children.Count == 3 && builtin.Text.Equals("StrToInt64Def", StringComparison.OrdinalIgnoreCase))
+                return "Int64";
+        }
+
         if (expression.Kind == ExpressionParser.ExpressionKind.Call && expression.Children.Count == 2 &&
             expression.Children[0] is { Kind: ExpressionParser.ExpressionKind.Identifier } cast &&
             _resolver?.ResolveDeclarationKind(cast.Text, _unitName) == "Class" &&
@@ -2646,7 +2664,23 @@ public sealed class DelphiToCSharpTranslator
             string? arrayType = ResolveExpressionType(expression.Children[0]) ?? field?.ResolvedName;
             if (arrayType is null && expression.Children[0].Kind == ExpressionParser.ExpressionKind.Identifier &&
                 _resolver.TryResolveConstant(expression.Children[0].Text, _unitName, out var arrayConstant, out _))
+            {
                 arrayType = arrayConstant?.Type;
+                // Initialized Pascal arrays are emitted as zero-based C# array literals.
+                if (indices.Length == 1 && arrayConstant?.Value.TrimStart().StartsWith('(') == true)
+                {
+                    var range = System.Text.RegularExpressions.Regex.Match(arrayConstant.Type,
+                        @"^array\s*\[\s*(-?\d+|[a-z_]\w*)\s*\.\.", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                    if (range.Success)
+                    {
+                        string lower = range.Groups[1].Value;
+                        if (_resolver.TryResolveConstant(lower, _unitName, out var bound, out _))
+                            lower = bound!.Value;
+                        if (int.TryParse(lower, out int first) && first != 0)
+                            indices[0] = $"({indices[0]}) - ({first})";
+                    }
+                }
+            }
             string? context = field?.DeclaringUnitName ?? _unitName;
             if (arrayType is not null && _resolver.TryGetCompositeDefinition(arrayType, context,
                 out string definition, out string? declarationUnit))
@@ -3002,6 +3036,10 @@ private bool TryTranslateStreamCall(
 private string TranslateCall(
     ExpressionParser.ExpressionNode expression)
 {
+    if (expression.Children.Count == 2 && expression.Children[0] is { Kind: ExpressionParser.ExpressionKind.Identifier } upper &&
+        upper.Text.Equals("UpCase", StringComparison.OrdinalIgnoreCase) && IsRuntimeIdentifier(upper.Text, 1))
+        return $"global::FireURQ.Runtime.DelphiText.UpCase({TranslateExpectedValue(expression.Children[1], "Char")})";
+
     if (expression.Children.Count == 2 && expression.Children[0] is { Kind: ExpressionParser.ExpressionKind.Identifier } integerText &&
         integerText.Text.Equals("IntToStr", StringComparison.OrdinalIgnoreCase) && IsRuntimeIdentifier(integerText.Text, 1) &&
         MapType(ResolveExpressionType(expression.Children[1]) ?? ResolveUnaryMemberType(expression.Children[1])?.ResolvedName) == "Variant")
@@ -4567,7 +4605,12 @@ private static bool IsBuiltInDelphiType(
             if (mapped is "byte" or "char" or "int")
                 return $"{translatedSet}.Contains({value})";
             string? setType = ResolveExpressionType(set) ?? ResolveUnaryMemberType(set)?.ResolvedName;
-            if (setType is not null && MapType(setType) == $"HashSet<{mapped}>")
+            string collection = MapType(setType);
+            if (collection.StartsWith("HashSet<", StringComparison.Ordinal) && collection.EndsWith('>') &&
+                _resolver?.IsZeroBasedEnumeration(collection[8..^1], _unitName) == true &&
+                operand.Kind == ExpressionParser.ExpressionKind.Identifier && valueType is null)
+                return $"{translatedSet}.Contains({value})";
+            if (setType is not null && collection == $"HashSet<{mapped}>")
                 return $"{translatedSet}.Contains({value})";
             return $"{translatedSet}.Contains((int)({value}))";
         }
