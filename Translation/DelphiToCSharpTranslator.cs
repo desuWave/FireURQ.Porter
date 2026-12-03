@@ -265,14 +265,16 @@ public sealed class DelphiToCSharpTranslator
                 {
                     string localType = MapType(variable.Type);
                     string initializer = "default!";
-                    // A zero-based static array owns storage from procedure entry.
+                    // Direct-index storage retains the Pascal index for zero- and one-based locals.
                     var fixedArray = System.Text.RegularExpressions.Regex.Match(variable.Type,
-                        @"^array\s*\[\s*0\s*\.\.\s*(\d+)\s*\]\s*of\s+(.+)$",
+                        @"^array\s*\[\s*[01]\s*\.\.\s*(\d+)\s*\]\s*of\s+(.+)$",
                         System.Text.RegularExpressions.RegexOptions.IgnoreCase);
                     if (fixedArray.Success && int.TryParse(fixedArray.Groups[1].Value, out int upper)
                         && upper < int.MaxValue && localType.EndsWith("[]", StringComparison.Ordinal)
                         && !localType[..^2].Contains('['))
                         initializer = $"new {localType[..^2]}[{upper + 1}]";
+                    if (localType == "Tf2DecorParams" && _unitName?.Equals("f2Interpreter", StringComparison.OrdinalIgnoreCase) == true)
+                        initializer = "new Tf2DecorParams { rData = new Variant[cMaxDecorParams + 1] }";
                     builder.AppendLine($"    {localType} {variable.Name} = {initializer};");
                 }
             }
@@ -1135,7 +1137,9 @@ public sealed class DelphiToCSharpTranslator
             _currentTypeContext?.ResolveLocalFunction(text, 0, valueOnly: false).Found != true &&
             _resolver.TryResolveConstant(text, _unitName, out var constantDeclaration, out _) &&
             constantDeclaration is not null)
-            return constantDeclaration.Name;
+            return text.Equals("sWrongParams", StringComparison.OrdinalIgnoreCase) &&
+                _unitName.Equals("f2Interpreter", StringComparison.OrdinalIgnoreCase)
+                ? "global::f2InterpreterModule." + constantDeclaration.Name : constantDeclaration.Name;
 
         return _currentTypeContext?.ResolveSpelling(text) ?? text;
     }
@@ -1778,6 +1782,17 @@ public sealed class DelphiToCSharpTranslator
             return character;
 
         string mappedExpected = MapType(expectedType);
+        if (mappedExpected is "byte" or "uint" && value.Kind == ExpressionParser.ExpressionKind.Call &&
+            value.Children.Count == 4 && value.Children[0].Text.Equals("EnsureRange", StringComparison.OrdinalIgnoreCase) &&
+            IsRuntimeIdentifier("EnsureRange", 3) &&
+            MapType(ResolveUnaryMemberType(value.Children[1])?.ResolvedName) == "Variant")
+        {
+            string number = TranslateExpression(value.Children[1]);
+            string min = TranslateExpression(value.Children[2]);
+            string max = TranslateExpression(value.Children[3]);
+            string convert = mappedExpected == "byte" ? "ToByte" : "ToUInt32";
+            return $"global::System.Convert.{convert}(global::System.Math.Clamp((double)({number}), {min}, {max}))";
+        }
         if (mappedExpected is "bool" or "int" &&
             value is { Kind: ExpressionParser.ExpressionKind.MemberAccess } attribute && attribute.Children.Count == 2 &&
             attribute.Children[1].Text.Equals("Value", StringComparison.OrdinalIgnoreCase) &&
@@ -1862,6 +1877,15 @@ public sealed class DelphiToCSharpTranslator
         {
             string? sourceType = ResolveExpressionType(value) ?? ResolveUnaryMemberType(value)?.ResolvedName;
             string mappedSource = MapType(sourceType);
+            if (mappedSource == "Variant")
+            {
+                if (mappedExpected == "float") return $"((float)(double)({translated}))";
+                if (mappedExpected is "int" or "uint")
+                {
+                    string convert = mappedExpected == "int" ? "ToInt32" : "ToUInt32";
+                    return $"global::System.Convert.{convert}((double)({translated}))";
+                }
+            }
             bool numericSource = mappedSource is "char" or "byte" or "sbyte" or "short" or "ushort" or
                 "int" or "uint" or "long" or "ulong" or "float" or "double" ||
                 value.Kind == ExpressionParser.ExpressionKind.Literal &&
@@ -2291,6 +2315,13 @@ public sealed class DelphiToCSharpTranslator
             routine.Type.IsResolved && !routine.Type.IsPointer)
             return routine.Type.ResolvedName;
 
+        if (expression.Kind == ExpressionParser.ExpressionKind.Call && expression.Children.Count == 2 &&
+            expression.Children[0] is { Kind: ExpressionParser.ExpressionKind.Identifier } cast &&
+            _resolver?.ResolveDeclarationKind(cast.Text, _unitName) == "Class" &&
+            _currentTypeContext.ResolveIdentifier(cast.Text) is null &&
+            !_currentTypeContext.ResolveLocalFunction(cast.Text, 1, valueOnly: false).Found)
+            return cast.Text;
+
         if (expression.Kind == ExpressionParser.ExpressionKind.IndexAccess)
             return ResolveArrayElement(expression);
 
@@ -2560,6 +2591,9 @@ public sealed class DelphiToCSharpTranslator
         {
             var field = ResolveUnaryMemberType(expression.Children[0]);
             string? arrayType = ResolveExpressionType(expression.Children[0]) ?? field?.ResolvedName;
+            if (arrayType is null && expression.Children[0].Kind == ExpressionParser.ExpressionKind.Identifier &&
+                _resolver.TryResolveConstant(expression.Children[0].Text, _unitName, out var arrayConstant, out _))
+                arrayType = arrayConstant?.Type;
             string? context = field?.DeclaringUnitName ?? _unitName;
             if (arrayType is not null && _resolver.TryGetCompositeDefinition(arrayType, context,
                 out string definition, out string? declarationUnit))

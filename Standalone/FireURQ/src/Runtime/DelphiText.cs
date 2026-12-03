@@ -350,7 +350,11 @@ internal static class DelphiText
         return result.ToString();
     }
 
-    public static bool StrMatches(string? value, string? pattern)
+    public static bool StrContainsChars(string text, HashSet<int> chars, bool all) =>
+        all ? chars.All(c => c >= char.MinValue && c <= char.MaxValue && text.Contains((char)c)) :
+              text.Any(c => chars.Contains(c));
+
+    public static bool StrMatches(string? pattern, string? value)
     {
         value ??= string.Empty;
         pattern ??= string.Empty;
@@ -361,7 +365,7 @@ internal static class DelphiText
         while (valueIndex < value.Length)
         {
             if (patternIndex < pattern.Length &&
-                (pattern[patternIndex] == '?' || pattern[patternIndex] == value[valueIndex]))
+                (pattern[patternIndex] == '?' || (pattern[patternIndex] != '*' && pattern[patternIndex] == value[valueIndex])))
             {
                 patternIndex++;
                 valueIndex++;
