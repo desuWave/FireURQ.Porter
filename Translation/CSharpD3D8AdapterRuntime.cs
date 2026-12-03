@@ -490,7 +490,15 @@ public static class D3D8
 
     public static IDirect3D8? Create(uint sdkVersion)
     {
-        IntPtr pointer = Direct3DCreate8(sdkVersion);
+        IntPtr pointer;
+        try
+        {
+            pointer = Direct3DCreate8(sdkVersion);
+        }
+        catch (DllNotFoundException)
+        {
+            return null;
+        }
         if (pointer == IntPtr.Zero)
             return null;
 
