@@ -38,4 +38,11 @@
     <Compile Include="$(StandaloneRuntime)/SimpleXmlBase64.cs" />
     <Compile Include="$(StandaloneRuntime)/SimpleXmlTextSource.cs;$(StandaloneRuntime)/XmlAttributeCursor.cs;$(StandaloneRuntime)/DelphiSystem.cs;$(StandaloneRuntime)/DelphiText.cs" />
   </ItemGroup>
+  <PropertyGroup Condition="'$(FontUnitSource)' != ''">
+    <DefineConstants>$(DefineConstants);TEST_FONT_ATLAS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(FontUnitSource)' != ''">
+    <Compile Include="$(FontUnitSource);$(GeneratedRuntime)/InterfaceLists.cs" />
+    <Compile Include="$(StandaloneRuntime)/FontAtlasBuilder.cs;$(StandaloneRuntime)/TGPBitmap.cs;$(StandaloneRuntime)/TStreamAdapter.cs" />
+  </ItemGroup>
 </Project>

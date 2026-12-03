@@ -112,6 +112,15 @@ public sealed class CSharpDeclarationTranslator
                 $"public static {(variable.ProcedureType is null ? MapType(variable.Type) : variable.Name + "Delegate")} {variable.Name}{initializer};");
         }
 
+        if (unit.Name.Equals("SimpleXML", StringComparison.OrdinalIgnoreCase) &&
+            unit.Variables.Any(variable => variable.Name == "DefaultNameTableImpl"))
+        {
+            builder.AppendLine("static SimpleXMLModule() {");
+            builder.AppendLine("    DefaultNameTableImpl = TXmlNameTable.__New_Create<TXmlNameTable>(4096);");
+            builder.AppendLine("    DefaultNameTable = DefaultNameTableImpl;");
+            builder.AppendLine("}");
+        }
+
         if (unit.Variables.Count > 0)
             builder.AppendLine();
 

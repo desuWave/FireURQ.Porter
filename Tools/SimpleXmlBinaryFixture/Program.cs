@@ -12,14 +12,14 @@ foreach (var (type, payload, wire) in new (ushort, string, string)[]
     (0x2011, "0080FF", "A011030080FF")
 })
 {
-    Check(type, Convert.FromHexString(payload), Convert.FromHexString(wire));
+    CheckWire(type, Convert.FromHexString(payload), Convert.FromHexString(wire));
 }
 
 // The long form keeps the data readable by the original reader at the FF boundary.
 var boundaryPayload = new byte[0x7F00];
 var boundaryWire = new byte[boundaryPayload.Length + 7];
 Convert.FromHexString("A011FF007F0000").CopyTo(boundaryWire, 0);
-Check(0x2011, boundaryPayload, boundaryWire);
+CheckWire(0x2011, boundaryPayload, boundaryWire);
 
 using var adjacent = new MemoryStream(Convert.FromHexString("0BFFFF08011604"));
 if (SimpleXmlVariantBinary.Read(adjacent.ReadExactly).TypeCode != 11 ||
@@ -110,6 +110,9 @@ Console.WriteLine("SimpleXML managed Variant checks passed.");
 #endif
 
 #if TEST_XML_SOURCE
+#if TEST_FONT_ATLAS
+FontAtlasChecks.Run(args[0]);
+#endif
 Base64Checks.Run();
 XmlSubtreeChecks.Run();
 if (SimpleXMLModule.GetIndentStr() != "") throw new InvalidDataException("Indented the root level.");
@@ -226,7 +229,7 @@ Console.WriteLine("SimpleXML string and stream token stack, delimiter overlap an
 #endif
 Console.WriteLine("SimpleXML variant wire checks passed.");
 
-static void Check(ushort type, byte[] payload, byte[] wire)
+static void CheckWire(ushort type, byte[] payload, byte[] wire)
 {
     using var input = new MemoryStream(wire);
     var decoded = SimpleXmlVariantBinary.Read(input.ReadExactly);

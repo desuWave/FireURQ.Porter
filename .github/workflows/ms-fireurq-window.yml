@@ -7,6 +7,8 @@ on:
       - Standalone/FireURQ/src/Runtime/TGPBitmap.cs
       - Standalone/FireURQ/src/Runtime/TStreamAdapter.cs
       - Standalone/FireURQ/src/Runtime/SimpleXmlBase64.cs
+      - Standalone/FireURQ/src/Runtime/FontAtlasBuilder.cs
+      - Tools/SimpleXmlBinaryFixture/FontAtlasChecks.cs
       - Tools/FontBitmapRegression/**
       - Tools/WindowsScalarRegression/**
       - .github/workflows/ms-fireurq-window.yml
@@ -30,6 +32,12 @@ jobs:
           ref: 62b8a45f205c92a014c7144c8b59d4c75caa5973
           path: .fireurq-work/fireurq-master
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: fireton/d2dge
+          ref: 46708bd8cf22a8a22e22a0eae89c539fdee244c8
+          path: .fireurq-work/d2dge-furq_2_2_4
+          persist-credentials: false
       - name: Exercise the font atlas PNG stream on Windows
         shell: pwsh
         run: |
@@ -37,7 +45,15 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Push-Location .fireurq-work
           try {
-            dotnet ../bin/Release/net8.0/FireURQ.Porter.dll --analyze "$PWD/fireurq-master"
+            dotnet ../bin/Release/net8.0/FireURQ.Porter.dll --analyze "$PWD/fireurq-master" "$PWD/d2dge-furq_2_2_4"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           } finally { Pop-Location }
           dotnet run -c Release --project Tools/FontBitmapRegression "-p:ObjectRuntimeSource=$PWD/.fireurq-work/translation-output/__runtime/TObject.cs"
+      - name: Build real TrueType atlases from file and memory
+        shell: pwsh
+        run: |
+          $units = "$PWD/.fireurq-work/translation-output"
+          $font = "$env:RUNNER_TEMP/font-unit.cs"
+          # Drop unused imports of unrelated D2D engine declarations for this isolated build.
+          Get-Content "$units/fireurq-master/f2/f2FontGen.cs" | Where-Object { $_ -notmatch '^using static global::(d2dTypesModule|Td2dText(AlignType|SliceType|ChunkType));' } | Set-Content $font
+          dotnet run -c Release --project Tools/SimpleXmlBinaryFixture "-p:XmlUnitSource=$units/d2dge-furq_2_2_4/SimpleXML.cs" "-p:VariantRuntimeSource=$units/__runtime/Variant.cs" "-p:FontUnitSource=$font" -- "$PWD/.fireurq-work/fireurq-master/tests/ver2.1/274/georgia.ttf"

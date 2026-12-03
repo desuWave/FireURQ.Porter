@@ -718,6 +718,10 @@ static void ReleaseTargetResources(Td2dRenderTarget target)
                     group.Key == "TXmlNode" && function.Name == "SetNameTable")
                     continue; // Managed subtree remapping in SimpleXmlNodeNames.
 
+                if (input.Unit.Name.Equals("f2FontGen", StringComparison.OrdinalIgnoreCase) &&
+                    group.Key == "TfgFont" && function.Name == "Build")
+                    continue; // Windows private-font outlines are rasterized in FontAtlasBuilder.
+
                 // Route base-typed Windows context output to the text buffer.
                 if (input.SemanticModel.Name.Equals("furqContext", StringComparison.OrdinalIgnoreCase) &&
                     group.Key.Equals("TFURQWinContext", StringComparison.OrdinalIgnoreCase) &&
